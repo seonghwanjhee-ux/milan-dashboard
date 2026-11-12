@@ -1,0 +1,97 @@
+# [PROJECT_NAME]
+
+AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국어로 한 화면에 모은 **비영리 팬 대시보드**입니다. 구단과 무관합니다.
+
+> 작성 중인 문서입니다. 단계가 진행되면서 채워집니다.
+
+## 진행 상황
+
+| 단계 | 내용 | 상태 |
+|---|---|---|
+| 0 | 수집 가능성 검증 | ✅ 완료 — [결과](docs/00-feasibility.md) |
+| 1 | 저장소·폴더 구조 | ✅ 완료 |
+| 2 | Supabase 스키마 | |
+| 3 | 수집기 | |
+| 4 | 화면 | |
+| 5 | Cloud Run Jobs·예약 실행 | |
+| 6 | 뉴스 RSS·요약 | |
+| 7 | Vercel 배포 | |
+
+## 아키텍처
+
+```mermaid
+flowchart LR
+  subgraph Sources[데이터 소스]
+    FD[football-data.org<br/>일정·결과·순위]
+    TM[Transfermarkt<br/>스쿼드·계약·시장가치·부상·선수 기록]
+    US[Understat<br/>xG · 현재 다운, 복구 대기]
+    RSS[뉴스 RSS]
+  end
+  subgraph GCP[Google Cloud · 밀란 전용 프로젝트]
+    SCH[Cloud Scheduler] --> JOB[Cloud Run Jobs<br/>Python 수집기]
+  end
+  subgraph SB[Supabase]
+    DB[(PostgreSQL)]
+    CRON[pg_cron] --> EF[Edge Function<br/>RSS 수집 + Gemini 요약]
+  end
+  FD & TM & US --> JOB --> DB
+  RSS --> EF --> DB
+  DB -- 읽기 전용 --> WEB[Next.js · Vercel]
+  LOCAL[로컬 PC 실행<br/>Transfermarkt 차단 시 대안] -.-> DB
+```
+
+## 예약 실행 (계획)
+
+cron 표현식은 UTC 기준이고, 화면 표시는 모두 KST입니다.
+
+| 작업 | 실행기 | 내용 | cron (UTC) | KST |
+|---|---|---|---|---|
+| `milan-frequent` | Cloud Scheduler | 일정·결과·순위, Understat 복구 확인·수집 | `17 */6 * * *` | 매일 03:17 / 09:17 / 15:17 / 21:17 |
+| `milan-nightly` | Cloud Scheduler | Transfermarkt 스쿼드·부상·선수 기록 | `23 19 * * *` | 매일 04:23 |
+| `news-rss` | pg_cron | 뉴스 RSS 수집·요약 | `7-59/12 * * * *` | 12분마다 (매시 07분부터) |
+
+## 폴더 구조
+
+```
+web/            Next.js 프론트엔드 (Vercel 루트)
+collectors/     Python 수집기 (Cloud Run Jobs)
+  common/       HTTP·DB·실행 기록·선수 ID 매핑
+  sources/      소스별 수집 모듈 (football_data, understat, transfermarkt)
+  jobs/         예약 작업 1개 = 파일 1개
+supabase/       마이그레이션, Edge Function, 시드 데이터
+scripts/probe/  0단계 검증 스크립트
+docs/           검증 결과, 설계 문서
+```
+
+## 환경변수
+
+`.env.example`을 참고하세요. 비밀값은 저장소에 커밋하지 않습니다.
+
+| 이름 | 쓰는 곳 | 설명 |
+|---|---|---|
+| `FOOTBALL_DATA_API_KEY` | 수집기 | football-data.org 무료 키 |
+| `SUPABASE_URL` | 수집기 | Supabase 프로젝트 주소 |
+| `SUPABASE_SECRET_KEY` | 수집기 | 쓰기 권한 키 (프론트엔드에 넣지 않음) |
+| `ALERT_WEBHOOK_URL` | 수집기 | 수집 실패 알림 |
+| `GEMINI_API_KEY` | Edge Function | 뉴스 요약 |
+| `NEXT_PUBLIC_SUPABASE_URL` | 프론트엔드 | Supabase 프로젝트 주소 |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 프론트엔드 | 읽기 전용 공개 키 |
+
+## 로컬 실행
+
+### 수집기 (Python)
+```bash
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r collectors/requirements.txt
+```
+
+### 프론트엔드
+```bash
+cd web
+npm install
+npm run dev
+```
+
+## 데이터 출처
+
+football-data.org, Transfermarkt, Understat(복구 시), 각 뉴스 매체. 비영리 목적으로 낮은 빈도로 수집하고 출처를 표기합니다. 기사 전문은 저장하지 않고 요약과 원문 링크만 제공합니다.
