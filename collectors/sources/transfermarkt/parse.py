@@ -322,6 +322,36 @@ def parse_fixtures(html: str) -> list[dict]:
     return out
 
 
+def parse_match_performance(data: dict, season: int, club_id: str = "5") -> list[dict]:
+    """/ceapi/performance-game/{선수} JSON → 이번 시즌 밀란 경기 기록.
+
+    응답에는 커리어 전체·대표팀 경기가 섞여 있어 시즌과 구단으로 거른다.
+    """
+    out = []
+    for p in (data.get("data") or {}).get("performance", []):
+        game, clubs, st = p.get("gameInformation") or {}, p.get("clubsInformation") or {}, p.get("statistics") or {}
+        if game.get("seasonId") != season or str((clubs.get("club") or {}).get("clubId")) != club_id:
+            continue
+        general = st.get("generalStatistics") or {}
+        goals = st.get("goalStatistics") or {}
+        cards = st.get("cardStatistics") or {}
+        time_ = st.get("playingTimeStatistics") or {}
+        sub_on, sub_off = time_.get("substitutedIn") or {}, time_.get("substitutedOut") or {}
+        out.append({
+            "tm_match_id": int(game["gameId"]),
+            "participation": general.get("participationState"),
+            "started": bool(time_.get("isStarting")),
+            "minutes": time_.get("playedMinutes") or 0,
+            "goals": goals.get("goalsScoredTotal") or 0,
+            "assists": goals.get("assists") or 0,
+            "yellow_cards": cards.get("yellowCardNet") or 0,
+            "red_cards": 1 if cards.get("redCard") else 0,
+            "sub_on_minute": sub_on.get("minute"),
+            "sub_off_minute": sub_off.get("minute"),
+        })
+    return out
+
+
 def last_page(html: str) -> int:
     """쪽 번호 링크('/page/3')에서 가장 큰 번호. 쪽 나눔이 없으면 1."""
     pages = [int(m[1]) for a in _soup(html).select("div.pager a[href], ul.tm-pagination a[href]")

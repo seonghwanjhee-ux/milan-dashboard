@@ -9,6 +9,7 @@ import { COMPETITION, injuryKo, POSITION, POSITION_GROUP } from "@/lib/labels";
 import { yellowWarnings } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
+import { MatchLog } from "@/components/charts/match-log";
 import { PlayerAvatar } from "@/components/brand";
 import { Badge, Card, Empty } from "@/components/ui";
 
@@ -153,10 +154,8 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
         {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없습니다" />}
       </Card>
 
-      <Card title="경기별 기록">
-        {p.player_match_stats.length ? null : (
-          <Empty title="준비 중">경기별 출전 기록은 다음 수집 단계에서 붙입니다.</Empty>
-        )}
+      <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt</span>}>
+        <MatchLog rows={p.player_match_stats} season={season} />
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">

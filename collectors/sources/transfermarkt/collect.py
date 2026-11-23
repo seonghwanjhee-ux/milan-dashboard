@@ -5,7 +5,9 @@
   2. 클럽 일정: 유로파리그·코파 보충, 대회 목록       요청 1회
   3. 대회별 선수 기록 (세리에A·유로파리그·코파…)      대회당 요청 1회
   4. 현재 부상·징계                                요청 1회
-  5. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
+  5. 경기별 선수 기록                              선수당 요청 1회
+     → 끝난 경기 중 기록이 없는 경기가 있을 때, 또는 월요일만
+  6. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
      → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
 """
 import logging
@@ -197,6 +199,49 @@ class TransfermarktCollector:
         self.run.details["competitions"] = competitions
         return competitions
 
+    # 4-1. 경기별 선수 기록 -----------------------------------------------------
+    def match_logs(self, squad: list[dict], today: date) -> None:
+        """끝난 경기 중 기록이 없는 경기가 있거나 월요일이면, 1군 전원의 경기별 기록을 받는다.
+
+        /ceapi/performance-game/{선수}는 커리어 전체가 오지만 gzip으로 선수당 수십 KB라
+        새 경기가 끝난 날에만 받는다. xG·xA 칸은 보내지 않아서 Understat 값을 덮어쓰지 않는다.
+        """
+        finished = self.db.select("matches", {"select": "id,tm_match_id", "season": f"eq.{self.season}",
+                                              "result": "not.is.null", "tm_match_id": "not.is.null"})
+        by_tm = {m["tm_match_id"]: m["id"] for m in finished}
+        covered = {r["match_id"] for r in self.db.select("player_match_stats",
+                                                          {"select": "match_id", "source": "eq.transfermarkt"})}
+        missing = [m["id"] for m in finished if m["id"] not in covered]
+        self.run.details["match_logs_missing_matches"] = len(missing)
+        if not missing and today.weekday() != WEEKLY_REFRESH_WEEKDAY:
+            self.run.details["match_logs_players"] = 0
+            return
+
+        done, unknown = 0, set()
+        for p in squad:
+            try:
+                data = self.http.get(f"{BASE}/ceapi/performance-game/{p['tm_id']}", JSON_HEADERS).json()
+                rows = []
+                for g in parse.parse_match_performance(data, self.season):
+                    match_id = by_tm.get(g["tm_match_id"])
+                    if match_id is None:  # 아직 결과가 안 들어온 경기 등 → 다음 실행 때
+                        unknown.add(g["tm_match_id"])
+                        continue
+                    rows.append({"player_id": p["player_id"], "match_id": match_id, "source": "transfermarkt",
+                                 **{k: v for k, v in g.items() if k != "tm_match_id"}})
+                self.db.upsert("player_match_stats", _dedupe(rows, ("player_id", "match_id")),
+                               on_conflict="player_id,match_id")
+                self.run.add(len(rows))
+                done += 1
+            except Blocked:
+                raise
+            except Exception as e:
+                log.exception("경기별 기록 실패: %s", p["name"])
+                self.run.mark_partial(f"경기별 기록 {p['name']} (TM {p['tm_id']}): {type(e).__name__}: {e}"[:300])
+        self.run.details["match_logs_players"] = done
+        if unknown:
+            self.run.details["match_logs_unmatched_games"] = sorted(unknown)[:20]
+
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
         if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
@@ -264,6 +309,7 @@ def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, aler
         competitions = c.fixtures()  # 대회 목록을 먼저 알아야 대회별 기록을 받는다
         c.season_stats(competitions)
         c.current_absences()
+        c.match_logs(squad, datetime.now(KST).date())  # 일정(결과) 갱신 뒤에 돌아야 새 경기를 안다
         c.histories(squad)
         run.details["requests"] = http.request_count
     return run.ok

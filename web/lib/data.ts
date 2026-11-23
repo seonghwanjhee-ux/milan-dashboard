@@ -232,6 +232,21 @@ export async function getSquadIds(): Promise<number[]> {
   return rows.map((r) => r.id);
 }
 
+export type PlayerMatchRow = {
+  match_id: number;
+  /** Transfermarkt 값: played / in squad(벤치) / not in squad / injured / absent */
+  participation: string | null;
+  started: boolean | null;
+  minutes: number | null;
+  goals: number | null;
+  assists: number | null;
+  yellow_cards: number | null;
+  red_cards: number | null;
+  sub_on_minute: number | null;
+  sub_off_minute: number | null;
+  match: Pick<Match, "kickoff_at" | "competition_code" | "matchday" | "stage" | "is_home" | "opponent_name" | "milan_goals" | "opponent_goals" | "result"> & { season: number };
+};
+
 export type PlayerDetail = {
   id: number; name: string; name_ko: string | null; position: string | null;
   position_group: SquadPlayer["position_group"]; shirt_number: number | null; birth_date: string | null;
@@ -243,7 +258,7 @@ export type PlayerDetail = {
   absences: Absence[];
   transfers: { transfer_date: string | null; season_label: string | null; from_club: string | null; to_club: string | null; fee_text: string | null; fee_eur: number | null }[];
   salaries: { season: number; gross_annual_eur: number | null; net_annual_eur: number | null; source_name: string; source_url: string | null; note: string | null }[];
-  player_match_stats: { match_id: number; minutes: number | null; goals: number | null; assists: number | null }[];
+  player_match_stats: PlayerMatchRow[];
   player_source_ids: { source: string; source_player_id: string }[];
 };
 
@@ -258,7 +273,8 @@ export async function getPlayer(id: number): Promise<PlayerDetail | null> {
       absences(kind,reason,started_on,until_on,games_missed,is_current),
       transfers(transfer_date,season_label,from_club,to_club,fee_text,fee_eur),
       salaries(season,gross_annual_eur,net_annual_eur,source_name,source_url,note),
-      player_match_stats(match_id,minutes,goals,assists),
+      player_match_stats(match_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,
+        match:matches(kickoff_at,season,competition_code,matchday,stage,is_home,opponent_name,milan_goals,opponent_goals,result)),
       player_source_ids(source,source_player_id)`)
     .eq("id", id)
     .order("valued_on", { referencedTable: "market_values", ascending: true })
@@ -266,7 +282,8 @@ export async function getPlayer(id: number): Promise<PlayerDetail | null> {
     .order("transfer_date", { referencedTable: "transfers", ascending: false })
     .order("season", { referencedTable: "salaries", ascending: false })
     .maybeSingle();
-  return must(res, "선수") as PlayerDetail | null;
+  // 경기 연결(match)은 기록 1줄에 경기 1개라 객체로 온다 (타입 추론은 배열로 봄)
+  return must(res, "선수") as unknown as PlayerDetail | null;
 }
 
 export async function getCurrentAbsences(): Promise<(Absence & { player: { id: number; name: string; name_ko: string | null; position_group: string | null } })[]> {
