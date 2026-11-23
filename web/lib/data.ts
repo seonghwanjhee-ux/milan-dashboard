@@ -1,0 +1,281 @@
+import "server-only";
+import { cacheLife } from "next/cache";
+import { supabase } from "./supabase";
+
+// 모든 조회는 캐시한다. 수집이 하루 4회·뉴스 12분 간격이라 'minutes'(1분 후 재검증)면 충분.
+
+export const MILAN_FD_ID = 98;
+
+/** 시즌 시작 연도. 7월부터 새 시즌 (수집기와 같은 규칙, KST 기준) */
+export function currentSeason(now = new Date()): number {
+  const kst = new Date(now.getTime() + 9 * 3600_000);
+  return kst.getUTCMonth() + 1 >= 7 ? kst.getUTCFullYear() : kst.getUTCFullYear() - 1;
+}
+
+/** 현재 시각에 기대는 값은 캐시 함수 안에서만 계산한다 (Cache Components 규칙) */
+export async function getSeason(): Promise<number> {
+  "use cache";
+  cacheLife("hours");
+  return currentSeason();
+}
+
+function must<T>(res: { data: T | null; error: { message: string } | null }, what: string): T {
+  if (res.error) throw new Error(`${what} 조회 실패: ${res.error.message}`);
+  return res.data as T;
+}
+
+// ---------- 타입 ----------
+
+export type Match = {
+  id: number;
+  competition_code: string;
+  competition_name: string;
+  matchday: number | null;
+  stage: string | null;
+  kickoff_at: string;
+  kickoff_time_tbd: boolean;
+  status: string;
+  is_home: boolean;
+  opponent_name: string;
+  milan_goals: number | null;
+  opponent_goals: number | null;
+  result: "W" | "D" | "L" | null;
+  xg_for: number | null;
+  xg_against: number | null;
+};
+
+export type Absence = {
+  kind: "injury" | "suspension";
+  reason: string;
+  started_on: string;
+  until_on: string | null;
+  games_missed: number | null;
+  is_current: boolean;
+};
+
+export type SquadPlayer = {
+  id: number;
+  name: string;
+  name_ko: string | null;
+  position: string | null;
+  position_group: "GK" | "DF" | "MF" | "FW" | null;
+  shirt_number: number | null;
+  birth_date: string | null;
+  nationality: string | null;
+  contract_until: string | null;
+  stats: {
+    appearances: number; minutes: number; goals: number; assists: number;
+    yellow_cards: number; second_yellow_cards: number; red_cards: number;
+  } | null;
+  xg: { xg: number | null; xa: number | null } | null;
+  absence: Pick<Absence, "kind" | "reason" | "until_on"> | null;
+  market_value_eur: number | null;
+};
+
+export type StandingRow = {
+  team_fd_id: number; team_name: string; position: number; played: number; won: number; draw: number;
+  lost: number; goals_for: number; goals_against: number; points: number;
+};
+
+export type Standings = {
+  snapshotDate: string | null;
+  matchday: number | null;
+  table: StandingRow[];
+  milan: StandingRow | null;
+  /** 지난 라운드 대비 순위 변화 (양수 = 상승). 비교할 스냅샷이 없으면 null */
+  positionChange: number | null;
+};
+
+export type NewsItem = {
+  id: number; title: string; url: string; published_at: string; summary_ko: string | null;
+  credibility: "official" | "reliable" | "rumor"; topics: string[]; source_name: string;
+  players: { id: number; name: string; name_ko: string | null }[];
+};
+
+// ---------- 조회 ----------
+
+/** 소스별 마지막 성공 수집 시각 */
+export async function getLastUpdated(): Promise<{ source: string; finishedAt: string }[]> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("job_runs")
+    .select("source,status,finished_at")
+    .in("status", ["success", "partial"])
+    .not("finished_at", "is", null)
+    .order("finished_at", { ascending: false })
+    .limit(100), "실행 이력") as { source: string; finished_at: string }[];
+  const seen = new Map<string, string>();
+  for (const r of rows) if (r.source && !seen.has(r.source)) seen.set(r.source, r.finished_at);
+  return [...seen].map(([source, finishedAt]) => ({ source, finishedAt }));
+}
+
+const MATCH_COLUMNS =
+  "id,competition_code,competition_name,matchday,stage,kickoff_at,kickoff_time_tbd,status,is_home,opponent_name,milan_goals,opponent_goals,result,xg_for,xg_against";
+
+export async function getMatches(season: number): Promise<Match[]> {
+  "use cache";
+  cacheLife("minutes");
+  return must(await supabase.from("matches").select(MATCH_COLUMNS)
+    .eq("season", season).order("kickoff_at"), "경기") as Match[];
+}
+
+export type MatchOverview = {
+  next: Match | null;
+  recent: Match[];
+  /** 세리에A 끝난 경기의 xG 합. Understat 복구 전에는 null */
+  xgFor: number | null;
+  xgAgainst: number | null;
+  goalsFor: number;
+  goalsAgainst: number;
+};
+
+export async function getMatchOverview(season: number): Promise<MatchOverview> {
+  "use cache";
+  cacheLife("minutes");
+  const matches = await getMatches(season);
+  // 경기가 끝나고 결과가 들어오기 전(유로파리그는 다음 날 새벽)까지 3시간은 다음 경기로 둔다
+  const cutoff = Date.now() - 3 * 3600_000;
+  const next = matches.find((m) => m.result == null && m.status !== "FINISHED"
+    && !["POSTPONED", "CANCELLED", "SUSPENDED"].includes(m.status)
+    && new Date(m.kickoff_at).getTime() > cutoff) ?? null;
+  const finished = matches.filter((m) => m.result != null);
+  const league = finished.filter((m) => m.competition_code === "SA");
+  const withXg = league.filter((m) => m.xg_for != null && m.xg_against != null);
+  return {
+    next,
+    recent: finished.slice(-5),
+    xgFor: withXg.length ? withXg.reduce((s, m) => s + Number(m.xg_for), 0) : null,
+    xgAgainst: withXg.length ? withXg.reduce((s, m) => s + Number(m.xg_against), 0) : null,
+    goalsFor: league.reduce((s, m) => s + (m.milan_goals ?? 0), 0),
+    goalsAgainst: league.reduce((s, m) => s + (m.opponent_goals ?? 0), 0),
+  };
+}
+
+export async function getStandings(season: number): Promise<Standings> {
+  "use cache";
+  cacheLife("minutes");
+  const latest = must(await supabase.from("standings_snapshots").select("snapshot_date,matchday")
+    .eq("competition_code", "SA").eq("season", season)
+    .order("snapshot_date", { ascending: false }).limit(1), "순위표 날짜") as { snapshot_date: string; matchday: number | null }[];
+  if (latest.length === 0) return { snapshotDate: null, matchday: null, table: [], milan: null, positionChange: null };
+
+  const { snapshot_date, matchday } = latest[0];
+  const table = must(await supabase.from("standings_snapshots")
+    .select("team_fd_id,team_name,position,played,won,draw,lost,goals_for,goals_against,points")
+    .eq("competition_code", "SA").eq("season", season).eq("snapshot_date", snapshot_date)
+    .order("position"), "순위표") as StandingRow[];
+  const milan = table.find((r) => r.team_fd_id === MILAN_FD_ID) ?? null;
+
+  // 지난 라운드 = 라운드 번호가 지금보다 작은 가장 최근 스냅샷
+  let positionChange: number | null = null;
+  if (milan && matchday != null) {
+    const prev = must(await supabase.from("standings_snapshots").select("position")
+      .eq("competition_code", "SA").eq("season", season).eq("team_fd_id", MILAN_FD_ID)
+      .lt("matchday", matchday).order("snapshot_date", { ascending: false }).limit(1), "이전 순위") as { position: number }[];
+    if (prev.length) positionChange = prev[0].position - milan.position;
+  }
+  return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
+}
+
+type SquadRow = Omit<SquadPlayer, "stats" | "xg" | "absence" | "market_value_eur"> & {
+  player_season_stats: NonNullable<SquadPlayer["stats"]>[];
+  player_season_xg: NonNullable<SquadPlayer["xg"]>[];
+  absences: NonNullable<SquadPlayer["absence"]>[];
+  market_values: { value_eur: number }[];
+};
+
+export async function getSquad(season: number): Promise<SquadPlayer[]> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("players")
+    .select(`id,name,name_ko,position,position_group,shirt_number,birth_date,nationality,contract_until,
+      player_season_stats(appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards),
+      player_season_xg(xg,xa),
+      absences(kind,reason,until_on),
+      market_values(value_eur)`)
+    .eq("in_squad", true)
+    .eq("player_season_stats.season", season).eq("player_season_stats.competition_code", "SA")
+    .eq("player_season_xg.season", season).eq("player_season_xg.competition_code", "SA")
+    .eq("absences.is_current", true)
+    .order("valued_on", { referencedTable: "market_values", ascending: false })
+    .limit(1, { referencedTable: "market_values" })
+    .order("shirt_number", { ascending: true, nullsFirst: false }), "스쿼드") as SquadRow[];
+
+  return rows.map(({ player_season_stats, player_season_xg, absences, market_values, ...p }) => ({
+    ...p,
+    stats: player_season_stats[0] ?? null,
+    xg: player_season_xg[0] ?? null,
+    // 부상과 징계가 겹치면 복귀가 더 늦은 쪽
+    absence: absences.sort((a, b) => (b.until_on ?? "9999").localeCompare(a.until_on ?? "9999"))[0] ?? null,
+    market_value_eur: market_values[0]?.value_eur ?? null,
+  }));
+}
+
+export async function getSquadIds(): Promise<number[]> {
+  "use cache";
+  cacheLife("hours");
+  const rows = must(await supabase.from("players").select("id").eq("in_squad", true), "선수 번호") as { id: number }[];
+  return rows.map((r) => r.id);
+}
+
+export type PlayerDetail = {
+  id: number; name: string; name_ko: string | null; position: string | null;
+  position_group: SquadPlayer["position_group"]; shirt_number: number | null; birth_date: string | null;
+  nationality: string | null; height_cm: number | null; foot: string | null; joined_on: string | null;
+  contract_until: string | null; in_squad: boolean;
+  player_season_stats: (NonNullable<SquadPlayer["stats"]> & { season: number; competition_code: string; subs_on: number; subs_off: number })[];
+  player_season_xg: { season: number; competition_code: string; xg: number | null; xa: number | null; npxg: number | null; shots: number | null; key_passes: number | null }[];
+  market_values: { valued_on: string; value_eur: number; club_name: string | null }[];
+  absences: Absence[];
+  transfers: { transfer_date: string | null; season_label: string | null; from_club: string | null; to_club: string | null; fee_text: string | null; fee_eur: number | null }[];
+  salaries: { season: number; gross_annual_eur: number | null; net_annual_eur: number | null; source_name: string; source_url: string | null; note: string | null }[];
+  player_match_stats: { match_id: number; minutes: number | null; goals: number | null; assists: number | null }[];
+  player_source_ids: { source: string; source_player_id: string }[];
+};
+
+export async function getPlayer(id: number): Promise<PlayerDetail | null> {
+  "use cache";
+  cacheLife("minutes");
+  const res = await supabase.from("players")
+    .select(`id,name,name_ko,position,position_group,shirt_number,birth_date,nationality,height_cm,foot,joined_on,contract_until,in_squad,
+      player_season_stats(season,competition_code,appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards,subs_on,subs_off),
+      player_season_xg(season,competition_code,xg,xa,npxg,shots,key_passes),
+      market_values(valued_on,value_eur,club_name),
+      absences(kind,reason,started_on,until_on,games_missed,is_current),
+      transfers(transfer_date,season_label,from_club,to_club,fee_text,fee_eur),
+      salaries(season,gross_annual_eur,net_annual_eur,source_name,source_url,note),
+      player_match_stats(match_id,minutes,goals,assists),
+      player_source_ids(source,source_player_id)`)
+    .eq("id", id)
+    .order("valued_on", { referencedTable: "market_values", ascending: true })
+    .order("started_on", { referencedTable: "absences", ascending: false })
+    .order("transfer_date", { referencedTable: "transfers", ascending: false })
+    .order("season", { referencedTable: "salaries", ascending: false })
+    .maybeSingle();
+  return must(res, "선수") as PlayerDetail | null;
+}
+
+export async function getCurrentAbsences(): Promise<(Absence & { player: { id: number; name: string; name_ko: string | null; position_group: string | null } })[]> {
+  "use cache";
+  cacheLife("minutes");
+  return must(await supabase.from("absences")
+    .select("kind,reason,started_on,until_on,games_missed,is_current,player:players!inner(id,name,name_ko,position_group,in_squad)")
+    .eq("is_current", true).eq("player.in_squad", true)
+    .order("until_on", { ascending: true, nullsFirst: false }), "현재 결장") as never;
+}
+
+export async function getNews(limit = 30): Promise<NewsItem[]> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("news_articles")
+    .select("id,title,url,published_at,summary_ko,credibility,topics,news_sources(name),news_article_players(players(id,name,name_ko))")
+    .not("summary_ko", "is", null)
+    .order("published_at", { ascending: false }).limit(limit), "뉴스") as unknown as (Omit<NewsItem, "source_name" | "players"> & {
+      news_sources: { name: string } | null; news_article_players: { players: NewsItem["players"][number] | null }[];
+    })[];
+  return rows.map(({ news_sources, news_article_players, ...n }) => ({
+    ...n,
+    source_name: news_sources?.name ?? "",
+    players: news_article_players.map((x) => x.players).filter((p): p is NewsItem["players"][number] => !!p),
+  }));
+}

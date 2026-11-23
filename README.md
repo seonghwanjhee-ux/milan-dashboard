@@ -12,7 +12,7 @@ AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국�
 | 1 | 저장소·폴더 구조 | ✅ 완료 |
 | 2 | Supabase 스키마 | ✅ 완료 — [설계안·검증](docs/02-schema.md) |
 | 3 | 수집기 | 진행 중 — Transfermarkt·football-data·유로파리그 보충 완료 ([상세](docs/03-collectors.md)) |
-| 4 | 화면 | |
+| 4 | 화면 | 진행 중 — 1차 화면 완료 ([상세](docs/04-web.md)) |
 | 5 | Cloud Run Jobs·예약 실행 | |
 | 6 | 뉴스 RSS·요약 | |
 | 7 | Vercel 배포 | |
