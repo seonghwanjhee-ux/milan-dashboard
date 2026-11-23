@@ -2,9 +2,10 @@
 
 하루 1회 (야간 작업):
   1. 스쿼드: 선수 정보·계약·현재 시장가치          요청 1회
-  2. 세리에A 선수 기록                              요청 1회
-  3. 현재 부상·징계                                요청 1회
-  4. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
+  2. 클럽 일정: 유로파리그·코파 보충, 대회 목록       요청 1회
+  3. 대회별 선수 기록 (세리에A·유로파리그·코파…)      대회당 요청 1회
+  4. 현재 부상·징계                                요청 1회
+  5. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
      → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
 """
 import logging
@@ -22,8 +23,7 @@ log = logging.getLogger(__name__)
 
 BASE = "https://www.transfermarkt.com"
 CLUB_SLUG, CLUB_ID = "ac-mailand", 5
-LEAGUE = "IT1"  # 세리에A
-COMPETITION_CODE = "SA"  # football-data 코드와 맞춤
+LEAGUE = "IT1"  # 세리에A (일정 페이지에서 대회를 못 읽을 때 대비)
 JSON_HEADERS = {"Accept": "application/json"}
 WEEKLY_REFRESH_WEEKDAY = 0  # 월요일(KST)
 MAX_INJURY_PAGES = 10  # 한 쪽 15건 → 150건까지
@@ -97,22 +97,31 @@ class TransfermarktCollector:
         self.run.details["squad"] = len(squad)
         return squad
 
-    # 2. 세리에A 선수 기록 ---------------------------------------------------
-    def season_stats(self) -> None:
-        url = f"{BASE}/{CLUB_SLUG}/leistungsdaten/verein/{CLUB_ID}/reldata/{LEAGUE}%26{self.season}/plus/1"
-        stats = parse.parse_season_stats(self.http.get(url).text)
-        rows = []
-        for s in stats:
-            # 시즌 중 떠난 선수도 기록이 있으면 선수로 만든다 (1군 표시는 안 함)
-            pid, created = self.ids.ensure_master(s["tm_id"], s["name"])
-            if created:
-                self.db.update("players", {"in_squad": False}, {"id": f"eq.{pid}"})
-            rows.append({"player_id": pid, "season": self.season, "competition_code": COMPETITION_CODE,
-                         "source": "transfermarkt",
-                         **{k: v for k, v in s.items() if k not in ("tm_id", "name")}})
-        self.db.upsert("player_season_stats", rows, on_conflict="player_id,season,competition_code")
-        self.run.add(len(rows))
-        self.run.details["season_stats"] = len(rows)
+    # 2. 대회별 선수 기록 ----------------------------------------------------
+    def season_stats(self, competitions: dict[str, str]) -> None:
+        """competitions: 우리 대회 코드 → Transfermarkt 대회 코드 (예: {'SA': 'IT1', 'EL': 'EL'}).
+
+        총계는 저장하지 않는다. 대회별 합이 Transfermarkt 전체 대회 표와 선수별로 일치함을
+        2026-11-23에 확인했고, 화면에서 더해 쓴다.
+        """
+        per_comp = {}
+        for code, tm_comp in competitions.items():
+            url = f"{BASE}/{CLUB_SLUG}/leistungsdaten/verein/{CLUB_ID}/reldata/{tm_comp}%26{self.season}/plus/1"
+            stats = parse.parse_season_stats(self.http.get(url).text)
+            rows = []
+            for s in stats:
+                # 시즌 중 떠난 선수도 기록이 있으면 선수로 만든다 (1군 표시는 안 함)
+                pid, created = self.ids.ensure_master(s["tm_id"], s["name"])
+                if created:
+                    self.db.update("players", {"in_squad": False}, {"id": f"eq.{pid}"})
+                rows.append({"player_id": pid, "season": self.season, "competition_code": code,
+                             "source": "transfermarkt",
+                             **{k: v for k, v in s.items() if k not in ("tm_id", "name")}})
+            rows = _dedupe(rows, ("player_id", "season", "competition_code"))
+            self.db.upsert("player_season_stats", rows, on_conflict="player_id,season,competition_code")
+            self.run.add(len(rows))
+            per_comp[code] = len(rows)
+        self.run.details["season_stats"] = per_comp
 
     # 3. 현재 부상·징계 ------------------------------------------------------
     def current_absences(self) -> None:
@@ -137,17 +146,22 @@ class TransfermarktCollector:
         self.run.details["absences_cleared"] = len(stale)
 
     # 3-1. 일정 보충 (유로파리그·코파 등) --------------------------------------
-    def fixtures(self) -> None:
+    def fixtures(self) -> dict[str, str]:
+        """일정 보충 후, 이번 시즌 밀란이 나가는 대회 {우리 코드: Transfermarkt 코드}를 돌려준다."""
         html = self.http.get(f"{BASE}/{CLUB_SLUG}/spielplan/verein/{CLUB_ID}/saison_id/{self.season}").text
         fixtures = parse.parse_fixtures(html)
 
         supplement, linkable = [], []
+        competitions: dict[str, str] = {}
+        unknown: set[str] = set()
         for f in fixtures:
             code_name = parse.COMPETITIONS.get(f["competition"])
             if not code_name:
-                self.run.mark_partial(f"모르는 대회 '{f['competition']}' — 건너뜀")
+                unknown.add(f["competition"])
                 continue
             code, name = code_name
+            if f["tm_competition_id"]:
+                competitions[code] = f["tm_competition_id"]
             if code in FOOTBALL_DATA_COMPETITIONS:
                 linkable.append((code, f))
             else:
@@ -176,6 +190,12 @@ class TransfermarktCollector:
             c: sum(1 for m in supplement if m["competition_code"] == c)
             for c in sorted({m["competition_code"] for m in supplement})}
         self.run.details["fixtures_linked"] = linked
+        for name in sorted(unknown):
+            self.run.mark_partial(f"모르는 대회 '{name}' — 일정·기록 모두 건너뜀")
+        if "SA" not in competitions:  # 일정 페이지에서 리그를 못 읽어도 리그 기록은 받는다
+            competitions["SA"] = LEAGUE
+        self.run.details["competitions"] = competitions
+        return competitions
 
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
@@ -241,9 +261,9 @@ def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, aler
         ids = PlayerIds(db)
         c = TransfermarktCollector(http, db, ids, season, run)
         squad = c.squad()
-        c.season_stats()
+        competitions = c.fixtures()  # 대회 목록을 먼저 알아야 대회별 기록을 받는다
+        c.season_stats(competitions)
         c.current_absences()
-        c.fixtures()
         c.histories(squad)
         run.details["requests"] = http.request_count
     return run.ok

@@ -287,6 +287,9 @@ def parse_fixtures(html: str) -> list[dict]:
         if not all(h in heads for h in ("Matchday", "Date", "Result")):
             continue  # 기록 요약·순위표 같은 다른 상자
         competition = headline.get_text(" ", strip=True)
+        # 제목 링크 '/serie-a/startseite/wettbewerb/IT1/...' → 'IT1' (대회별 기록 페이지에 씀)
+        comp_link = headline.select_one("a[href*='/wettbewerb/']")
+        comp_m = re.search(r"/wettbewerb/([^/]+)", comp_link["href"]) if comp_link else None
         col, width = _expanded_header_index(table, FIXTURE_HEADERS)
         for tr in table.select("tbody > tr"):
             tds = tr.find_all("td", recursive=False)
@@ -304,6 +307,7 @@ def parse_fixtures(html: str) -> list[dict]:
             round_label = tds[col["Matchday"]].get_text(" ", strip=True)
             out.append({
                 "competition": competition,
+                "tm_competition_id": comp_m[1] if comp_m else None,
                 "tm_match_id": int(m[1]),
                 "round_label": round_label,
                 "matchday": int(round_label) if round_label.isdigit() else None,

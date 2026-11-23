@@ -18,15 +18,16 @@ def row(md, day, tm, venue, opp, result, mid):
             f'<td><a href="/spielbericht/index/spielbericht/{mid}">{result}</a></td></tr>')
 
 
-def box(title, rows):
-    return f'<div class="box"><h2>{title}</h2><table>{HEAD}<tbody>{"".join(rows)}</tbody></table></div>'
+def box(title, rows, comp=None):
+    head = f'<a href="/x/startseite/wettbewerb/{comp}/saison_id/2026">{title}</a>' if comp else title
+    return f'<div class="box"><h2>{head}</h2><table>{HEAD}<tbody>{"".join(rows)}</tbody></table></div>'
 
 
 HTML = (
     '<div class="box"><h2>Record 26/27</h2><table><thead><tr><th>Matches</th></tr></thead>'
     "<tbody><tr><td>4</td></tr></tbody></table></div>"
-    + box("Serie A", [row("1", "Sun 23/08/2026", "8:45 PM", "A", "Torino", "1:2", 111)])
-    + box("UEFA Europa League", [
+    + box("Serie A", comp="IT1", rows=[row("1", "Sun 23/08/2026", "8:45 PM", "A", "Torino", "1:2", 111)])
+    + box("UEFA Europa League", comp="EL", rows=[
         row("Group Stage", "Thu 15/10/2026", "6:45 PM", "A", "Salzburg", "0:4", 222),
         row("Group Stage", "Thu 28/01/2027", "9:00 PM", "H", "Ararat-Armenia", "-:-", 333)])
     + box("Italy Cup", [row("Round of 16", "Wed 13/01/2027", "Unknown", "H", "Monza", "-:-", 444)])
@@ -43,6 +44,8 @@ def test_parse_fixtures_reads_competition_boxes_only():
     assert (torino["home_goals"], torino["away_goals"]) == (1, 2)
     assert rows[1]["matchday"] is None and rows[1]["round_label"] == "Group Stage"
     assert rows[3]["local_time"] is None and rows[3]["home_goals"] is None
+    # 대회 코드는 상자 제목 링크에서. 링크가 없으면 None
+    assert [r["tm_competition_id"] for r in rows] == ["IT1", "EL", "EL", None]
 
 
 def test_parse_fixtures_detects_column_change():

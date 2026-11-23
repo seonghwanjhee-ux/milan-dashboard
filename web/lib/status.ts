@@ -1,25 +1,49 @@
 import type { SquadPlayer } from "./data";
 import { plainDate } from "./format";
+import { COMPETITION } from "./labels";
 import type { Tone } from "@/components/ui";
 
 /**
- * 세리에A 경고 누적 징계가 걸리는 장수 (가정 — 시즌 규정으로 확인 필요).
- * 다음 경고 한 장이면 징계인 선수에게 "누적경고 주의"를 띄운다.
+ * 대회별 경고 누적 징계 규정 (2026-11-23 조사). 경고 수는 퇴장으로 이어지지 않은 경고만 센다.
+ *
+ * - 유로파리그: 리그 페이즈부터 4장째, 이후 6·8·10…장째 (UEFA 2026/27 규정 63.02(2)).
+ *   8강이 끝나면 초기화. 예선(3장째, 이후 홀수)은 밀란이 리그 페이즈부터라 해당 없음.
+ * - 세리에A: 5장째, 10장째는 여러 출처로 확인. 이후 15·19·22·24장째, 그 뒤 매 장은
+ *   2015년 규정 변경 기사 기준이라 확인이 더 필요하다.
+ * - 코파 이탈리아: 2장마다 (1장이면 경고 누적 주의). 16강부터는 초기화되지 않음. 출처가 약함.
+ *
+ * 한계: 8강 뒤 초기화, 징계를 마친 뒤 넘어가는 경고 같은 예외는 반영하지 않는다
+ * (시즌 누적 경고 수만 알기 때문).
  */
-export const YELLOW_SUSPENSION_AT = [5, 10, 14, 17];
+export const YELLOW_BAN_RULES: Record<string, (yellows: number) => boolean> = {
+  SA: (n) => [5, 10, 15, 19, 22, 24].includes(n) || n > 24,
+  EL: (n) => n >= 4 && n % 2 === 0,
+  CI: (n) => n >= 2 && n % 2 === 0,
+};
+
+/** 다음 경고 한 장이면 징계인 대회 목록 */
+export function yellowWarnings(statsByComp: SquadPlayer["statsByComp"]): { code: string; yellows: number }[] {
+  return Object.entries(statsByComp)
+    .filter(([code, s]) => YELLOW_BAN_RULES[code]?.(s.yellow_cards + 1))
+    .map(([code, s]) => ({ code, yellows: s.yellow_cards }));
+}
 
 export type PlayerStatus = { tone: Tone; label: string; detail?: string };
 
-export function playerStatus(p: Pick<SquadPlayer, "absence" | "stats">): PlayerStatus {
+export function playerStatus(p: Pick<SquadPlayer, "absence" | "statsByComp">): PlayerStatus {
   if (p.absence) {
     const until = p.absence.until_on ? `${plainDate(p.absence.until_on, false)} 복귀 예정` : "복귀일 미정";
     return p.absence.kind === "suspension"
       ? { tone: "bad", label: "징계", detail: until }
       : { tone: "bad", label: "부상", detail: until };
   }
-  const yellows = p.stats?.yellow_cards ?? 0;
-  if (YELLOW_SUSPENSION_AT.includes(yellows + 1)) {
-    return { tone: "warn", label: "누적경고 주의", detail: `경고 ${yellows}장` };
+  const warns = yellowWarnings(p.statsByComp);
+  if (warns.length) {
+    return {
+      tone: "warn",
+      label: "누적경고 주의",
+      detail: warns.map((w) => `${COMPETITION[w.code] ?? w.code} ${w.yellows}장`).join(", "),
+    };
   }
   return { tone: "good", label: "출전 가능" };
 }

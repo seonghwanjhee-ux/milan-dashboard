@@ -2,28 +2,39 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { SquadPlayer } from "@/lib/data";
+import type { SeasonStats, SquadPlayer } from "@/lib/data";
+import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { euro, num, plainDate } from "@/lib/format";
-import { POSITION, POSITION_GROUP } from "@/lib/labels";
+import { COMPETITION, POSITION, POSITION_GROUP } from "@/lib/labels";
 import { playerStatus } from "@/lib/status";
+import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { PlayerAvatar } from "@/components/brand";
 import { Badge } from "@/components/ui";
 
-type SortKey = "position" | "minutes" | "goals" | "assists" | "xg" | "value" | "contract";
+type SortKey = "position" | "apps" | "minutes" | "goals" | "assists" | "xg" | "value" | "contract";
 const GROUP_ORDER = { GK: 0, DF: 1, MF: 2, FW: 3 } as const;
 const FILTERS = ["ALL", "GK", "DF", "MF", "FW"] as const;
-
-const sorters: Record<SortKey, (p: SquadPlayer) => number | string> = {
-  position: (p) => (p.position_group ? GROUP_ORDER[p.position_group] : 9) * 1000 + (p.shirt_number ?? 999),
-  minutes: (p) => p.stats?.minutes ?? -1,
-  goals: (p) => (p.stats?.goals ?? -1) * 1000 + (p.stats?.assists ?? 0),
-  assists: (p) => (p.stats?.assists ?? -1) * 1000 + (p.stats?.goals ?? 0),
-  xg: (p) => p.xg?.xg ?? -1,
-  value: (p) => p.market_value_eur ?? -1,
-  contract: (p) => p.contract_until ?? "9999",
-};
+const TOTAL = "TOTAL";
 // 숫자 칸은 큰 값부터, 순서·날짜는 작은 값부터
 const ASC_FIRST: SortKey[] = ["position", "contract"];
+
+function statsFor(p: SquadPlayer, comp: string): SeasonStats | null {
+  return comp === TOTAL ? p.total : p.statsByComp[comp] ?? null;
+}
+
+function sorter(key: SortKey, comp: string): (p: SquadPlayer) => number | string {
+  const s = (p: SquadPlayer) => statsFor(p, comp);
+  switch (key) {
+    case "position": return (p) => (p.position_group ? GROUP_ORDER[p.position_group] : 9) * 1000 + (p.shirt_number ?? 999);
+    case "apps": return (p) => (s(p)?.appearances ?? -1) * 10000 + (s(p)?.minutes ?? 0);
+    case "minutes": return (p) => s(p)?.minutes ?? -1;
+    case "goals": return (p) => (s(p)?.goals ?? -1) * 1000 + (s(p)?.assists ?? 0);
+    case "assists": return (p) => (s(p)?.assists ?? -1) * 1000 + (s(p)?.goals ?? 0);
+    case "xg": return (p) => p.xg?.xg ?? -1;
+    case "value": return (p) => p.market_value_eur ?? -1;
+    case "contract": return (p) => p.contract_until ?? "9999";
+  }
+}
 
 function SortHeader({ k, sort, onToggle, children, className = "" }: {
   k: SortKey; sort: { key: SortKey; asc: boolean }; onToggle: (k: SortKey) => void;
@@ -41,19 +52,22 @@ function SortHeader({ k, sort, onToggle, children, className = "" }: {
 }
 
 export function SquadTable({ players }: { players: SquadPlayer[] }) {
+  const comps = useMemo(() => sortComps([...new Set(players.flatMap((p) => Object.keys(p.statsByComp)))]), [players]);
+  const [comp, setComp] = useState<string>(TOTAL);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "position", asc: true });
+  const showXg = comp === "SA";
   const hasXg = players.some((p) => p.xg?.xg != null);
 
   const rows = useMemo(() => {
     const list = filter === "ALL" ? players : players.filter((p) => p.position_group === filter);
-    const f = sorters[sort.key];
+    const f = sorter(sort.key === "xg" && !showXg ? "position" : sort.key, comp);
     return [...list].sort((a, b) => {
       const va = f(a), vb = f(b);
       const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
       return sort.asc ? c : -c;
     });
-  }, [players, filter, sort]);
+  }, [players, filter, sort, comp, showXg]);
 
   function toggle(key: SortKey) {
     setSort((s) => (s.key === key ? { key, asc: !s.asc } : { key, asc: ASC_FIRST.includes(key) }));
@@ -62,24 +76,36 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="포지션 필터">
-        {FILTERS.map((f) => (
-          <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-            className={`rounded-md border px-3 py-1 text-sm ${filter === f ? "border-black bg-black text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
-            {f === "ALL" ? "전체" : POSITION_GROUP[f]}
-            <span className="ml-1 text-xs opacity-60">{f === "ALL" ? players.length : players.filter((p) => p.position_group === f).length}</span>
-          </button>
-        ))}
+      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface-2 p-0.5" role="tablist" aria-label="대회">
+          {[TOTAL, ...comps].map((c) => (
+            <button key={c} type="button" role="tab" aria-selected={comp === c} onClick={() => setComp(c)}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-surface font-semibold text-ink shadow-sm" : "text-muted hover:text-ink"}`}>
+              {c !== TOTAL && <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[c] }} />}
+              {c === TOTAL ? "총계" : COMPETITION[c] ?? c}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="포지션 필터">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
+              className={`rounded-md border px-2.5 py-1 text-sm ${filter === f ? "border-black bg-black text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
+              {f === "ALL" ? "전체" : POSITION_GROUP[f]}
+              <span className="ml-1 text-xs opacity-60">{f === "ALL" ? players.length : players.filter((p) => p.position_group === f).length}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="-mx-4 overflow-x-auto sm:mx-0">
-        <table className="w-full min-w-[820px] border-collapse text-sm">
+        <table className="w-full min-w-[860px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-muted">
               <SortHeader {...th} k="position" className="sticky left-0 bg-surface">선수</SortHeader>
+              <SortHeader {...th} k="apps" className="text-right">출장</SortHeader>
               <SortHeader {...th} k="minutes" className="text-right">출전시간</SortHeader>
               <SortHeader {...th} k="goals" className="text-right">골 / 도움</SortHeader>
-              <SortHeader {...th} k="xg" className="text-right">xG / xA</SortHeader>
+              {showXg && <SortHeader {...th} k="xg" className="text-right">xG / xA</SortHeader>}
               <SortHeader {...th} k="value" className="text-right">시장가치</SortHeader>
               <SortHeader {...th} k="contract">계약 만료</SortHeader>
               <th className="px-3 py-2 font-medium">상태</th>
@@ -88,6 +114,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
           <tbody>
             {rows.map((p) => {
               const st = playerStatus(p);
+              const s = statsFor(p, comp);
               return (
                 <tr key={p.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                   <td className="sticky left-0 bg-surface px-3 py-2">
@@ -102,9 +129,17 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
                       </span>
                     </Link>
                   </td>
-                  <td className="tabular px-3 py-2 text-right">{p.stats ? `${num(p.stats.minutes)}′` : "—"}</td>
-                  <td className="tabular px-3 py-2 text-right">{p.stats ? `${p.stats.goals} / ${p.stats.assists}` : "—"}</td>
-                  <td className="tabular px-3 py-2 text-right text-muted">{p.xg?.xg != null ? `${num(p.xg.xg, 2)} / ${num(p.xg.xa, 2)}` : "—"}</td>
+                  <td className="tabular px-3 py-2 text-right">{s ? num(s.appearances) : "—"}</td>
+                  <td className="tabular px-3 py-2 text-right">
+                    {s ? `${num(s.minutes)}′` : "—"}
+                    {comp === TOTAL && s && s.minutes > 0 && (
+                      <div className="ml-auto mt-1 w-20">
+                        <CompSplitBar parts={Object.entries(p.statsByComp).map(([code, x]) => ({ code, value: x.minutes }))} />
+                      </div>
+                    )}
+                  </td>
+                  <td className="tabular px-3 py-2 text-right">{s ? `${s.goals} / ${s.assists}` : "—"}</td>
+                  {showXg && <td className="tabular px-3 py-2 text-right text-muted">{p.xg?.xg != null ? `${num(p.xg.xg, 2)} / ${num(p.xg.xa, 2)}` : "—"}</td>}
                   <td className="tabular px-3 py-2 text-right font-medium">{euro(p.market_value_eur)}</td>
                   <td className="tabular px-3 py-2">{plainDate(p.contract_until)}</td>
                   <td className="px-3 py-2">
@@ -117,8 +152,13 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
           </tbody>
         </table>
       </div>
-      <p className="mt-3 text-xs text-muted">
-        출전시간·골·도움은 세리에A 기준 (Transfermarkt).{!hasXg && " xG·xA는 Understat 복구 후 표시됩니다."}
+      <p className="mt-3 text-xs leading-relaxed text-muted">
+        {comp === TOTAL
+          ? <>총계 = {comps.map((c) => COMPETITION[c] ?? c).join(" + ")}. 출전시간 아래 막대는 대회별 비율입니다.</>
+          : <>{COMPETITION[comp] ?? comp} 기록만 표시합니다.</>}
+        {" "}출처 Transfermarkt.
+        {showXg && !hasXg && " xG·xA는 Understat 복구 후 표시됩니다."}
+        {!showXg && " xG·xA는 세리에A 탭에서만 볼 수 있습니다 (Understat은 리그만 제공)."}
       </p>
     </div>
   );

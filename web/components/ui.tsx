@@ -4,7 +4,8 @@ export function Card({ title, action, children, className = "" }: {
   title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={`rounded-xl border border-line bg-surface ${className}`}>
+    // min-w-0: 그리드 안에서 넓은 표 때문에 카드가 화면 밖으로 늘어나지 않게 (표는 안에서 가로 스크롤)
+    <section className={`min-w-0 rounded-xl border border-line bg-surface ${className}`}>
       {title && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-5">
           <h2 className="text-[15px] font-bold tracking-tight">{title}</h2>

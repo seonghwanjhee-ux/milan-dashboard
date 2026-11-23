@@ -2,9 +2,12 @@ import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getPlayer, getSeason, getSquadIds, type PlayerDetail } from "@/lib/data";
+import { getPlayer, getSeason, getSquadIds, sumStats, type PlayerDetail } from "@/lib/data";
+import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { age, euro, num, plainDate } from "@/lib/format";
-import { injuryKo, POSITION, POSITION_GROUP } from "@/lib/labels";
+import { COMPETITION, injuryKo, POSITION, POSITION_GROUP } from "@/lib/labels";
+import { yellowWarnings } from "@/lib/status";
+import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { PlayerAvatar } from "@/components/brand";
 import { Badge, Card, Empty } from "@/components/ui";
@@ -34,8 +37,12 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
   "use cache";
   cacheLife("minutes");
   const playerAge = age(p.birth_date, new Date());
-  const stats = p.player_season_stats.find((s) => s.season === season && s.competition_code === "SA");
+  const seasonStats = p.player_season_stats.filter((s) => s.season === season);
+  const byComp = sortComps(seasonStats.map((s) => s.competition_code))
+    .map((code) => seasonStats.find((s) => s.competition_code === code)!);
+  const total = sumStats(seasonStats);
   const xg = p.player_season_xg.find((s) => s.season === season && s.competition_code === "SA");
+  const warnings = yellowWarnings(Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])));
   const current = p.absences.find((a) => a.is_current);
   const injuries = p.absences.filter((a) => a.kind === "injury");
   const tmId = p.player_source_ids.find((s) => s.source === "transfermarkt")?.source_player_id;
@@ -92,22 +99,53 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
           </dl>
         </Card>
 
-        <Card title={`시즌 기록 · 세리에A ${season}-${String(season + 1).slice(2)}`}>
-          {stats ? (
-            <dl className="grid grid-cols-3 gap-3 sm:grid-cols-4">
-              {[
-                ["출장", num(stats.appearances)], ["출전시간", `${num(stats.minutes)}′`], ["골", num(stats.goals)], ["도움", num(stats.assists)],
-                ["경고", num(stats.yellow_cards)], ["퇴장", num(stats.red_cards + stats.second_yellow_cards)],
-                ["xG", xg?.xg != null ? num(xg.xg, 2) : "—"], ["xA", xg?.xa != null ? num(xg.xa, 2) : "—"],
-              ].map(([k, v]) => (
-                <div key={k} className="rounded-lg bg-surface-2 px-3 py-2.5">
-                  <dt className="text-xs text-muted">{k}</dt>
-                  <dd className="tabular mt-0.5 text-lg font-bold">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          ) : <Empty title="이번 시즌 세리에A 기록이 없습니다" />}
-          {!xg && stats && <p className="mt-3 text-xs text-muted">xG·xA는 Understat 복구 후 표시됩니다.</p>}
+        <Card title={`시즌 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt</span>}>
+          {total ? (
+            <div className="flex flex-col gap-4">
+              <div>
+                <p className="mb-1.5 text-xs text-muted">대회별 출전시간</p>
+                <CompSplitBar variant="tall" parts={byComp.map((s) => ({ code: s.competition_code, value: s.minutes }))} />
+              </div>
+              <div className="-mx-4 overflow-x-auto sm:mx-0">
+                <table className="tabular w-full min-w-[440px] text-sm">
+                  <thead><tr className="border-b border-line text-right text-xs text-muted">
+                    <th className="py-2 pl-3 text-left font-medium sm:pl-0">대회</th>
+                    <th className="py-2 font-medium">출장</th><th className="py-2 font-medium">출전시간</th>
+                    <th className="py-2 font-medium">골</th><th className="py-2 font-medium">도움</th>
+                    <th className="py-2 font-medium">경고</th><th className="py-2 pr-3 font-medium sm:pr-0">퇴장</th>
+                  </tr></thead>
+                  <tbody>
+                    {[...byComp.map((s) => ({ key: s.competition_code, s })), { key: "TOTAL", s: total }].map(({ key, s }) => (
+                      <tr key={key} className={`border-b border-line text-right last:border-0 ${key === "TOTAL" ? "font-bold" : ""}`}>
+                        <td className="py-2 pl-3 text-left sm:pl-0">
+                          {key === "TOTAL" ? "총계" : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[key] }} />
+                              {COMPETITION[key] ?? key}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2">{num(s.appearances)}</td>
+                        <td className="py-2">{num(s.minutes)}′</td>
+                        <td className="py-2">{num(s.goals)}</td>
+                        <td className="py-2">{num(s.assists)}</td>
+                        <td className="py-2">{num(s.yellow_cards)}</td>
+                        <td className="py-2 pr-3 sm:pr-0">{num(s.red_cards + s.second_yellow_cards)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-xs leading-relaxed text-muted">
+                세리에A xG {xg?.xg != null ? `${num(xg.xg, 2)} · xA ${num(xg.xa, 2)}` : "— (Understat 복구 후 표시)"}
+                {warnings.length > 0 && (
+                  <span className="mt-1 block text-warn">
+                    누적경고 주의: {warnings.map((w) => `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장 (다음 경고 시 징계)`).join(", ")}
+                  </span>
+                )}
+              </p>
+            </div>
+          ) : <Empty title="이번 시즌 기록이 없습니다" />}
         </Card>
       </div>
 

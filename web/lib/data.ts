@@ -53,6 +53,18 @@ export type Absence = {
   is_current: boolean;
 };
 
+export type SeasonStats = {
+  appearances: number; minutes: number; goals: number; assists: number;
+  yellow_cards: number; second_yellow_cards: number; red_cards: number;
+};
+
+const STAT_KEYS: (keyof SeasonStats)[] = ["appearances", "minutes", "goals", "assists", "yellow_cards", "second_yellow_cards", "red_cards"];
+
+export function sumStats(list: SeasonStats[]): SeasonStats | null {
+  if (list.length === 0) return null;
+  return Object.fromEntries(STAT_KEYS.map((k) => [k, list.reduce((s, x) => s + (x[k] ?? 0), 0)])) as SeasonStats;
+}
+
 export type SquadPlayer = {
   id: number;
   name: string;
@@ -63,10 +75,11 @@ export type SquadPlayer = {
   birth_date: string | null;
   nationality: string | null;
   contract_until: string | null;
-  stats: {
-    appearances: number; minutes: number; goals: number; assists: number;
-    yellow_cards: number; second_yellow_cards: number; red_cards: number;
-  } | null;
+  /** 대회 코드(SA·EL·CI…) → 이번 시즌 기록. 기록이 없는 대회는 빠짐 */
+  statsByComp: Record<string, SeasonStats>;
+  /** 대회별 합. 대회별 합 = Transfermarkt 전체 대회 기록임을 수집 때 확인함 */
+  total: SeasonStats | null;
+  /** xG는 세리에A만 (Understat) */
   xg: { xg: number | null; xa: number | null } | null;
   absence: Pick<Absence, "kind" | "reason" | "until_on"> | null;
   market_value_eur: number | null;
@@ -177,8 +190,8 @@ export async function getStandings(season: number): Promise<Standings> {
   return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
 }
 
-type SquadRow = Omit<SquadPlayer, "stats" | "xg" | "absence" | "market_value_eur"> & {
-  player_season_stats: NonNullable<SquadPlayer["stats"]>[];
+type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur"> & {
+  player_season_stats: (SeasonStats & { competition_code: string })[];
   player_season_xg: NonNullable<SquadPlayer["xg"]>[];
   absences: NonNullable<SquadPlayer["absence"]>[];
   market_values: { value_eur: number }[];
@@ -189,12 +202,12 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
   cacheLife("minutes");
   const rows = must(await supabase.from("players")
     .select(`id,name,name_ko,position,position_group,shirt_number,birth_date,nationality,contract_until,
-      player_season_stats(appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards),
+      player_season_stats(competition_code,appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards),
       player_season_xg(xg,xa),
       absences(kind,reason,until_on),
       market_values(value_eur)`)
     .eq("in_squad", true)
-    .eq("player_season_stats.season", season).eq("player_season_stats.competition_code", "SA")
+    .eq("player_season_stats.season", season)
     .eq("player_season_xg.season", season).eq("player_season_xg.competition_code", "SA")
     .eq("absences.is_current", true)
     .order("valued_on", { referencedTable: "market_values", ascending: false })
@@ -203,7 +216,8 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
 
   return rows.map(({ player_season_stats, player_season_xg, absences, market_values, ...p }) => ({
     ...p,
-    stats: player_season_stats[0] ?? null,
+    statsByComp: Object.fromEntries(player_season_stats.map(({ competition_code, ...s }) => [competition_code, s])),
+    total: sumStats(player_season_stats),
     xg: player_season_xg[0] ?? null,
     // 부상과 징계가 겹치면 복귀가 더 늦은 쪽
     absence: absences.sort((a, b) => (b.until_on ?? "9999").localeCompare(a.until_on ?? "9999"))[0] ?? null,
@@ -223,7 +237,7 @@ export type PlayerDetail = {
   position_group: SquadPlayer["position_group"]; shirt_number: number | null; birth_date: string | null;
   nationality: string | null; height_cm: number | null; foot: string | null; joined_on: string | null;
   contract_until: string | null; in_squad: boolean;
-  player_season_stats: (NonNullable<SquadPlayer["stats"]> & { season: number; competition_code: string; subs_on: number; subs_off: number })[];
+  player_season_stats: (SeasonStats & { season: number; competition_code: string; subs_on: number; subs_off: number })[];
   player_season_xg: { season: number; competition_code: string; xg: number | null; xa: number | null; npxg: number | null; shots: number | null; key_passes: number | null }[];
   market_values: { valued_on: string; value_eur: number; club_name: string | null }[];
   absences: Absence[];
