@@ -1,0 +1,66 @@
+"""외부 사이트 요청: 요청 간 지연, 제한된 재시도, 차단 감지.
+
+차단(403·429·봇 확인 화면)은 재시도하지 않고 Blocked 예외로 바로 멈춘다.
+"""
+import logging
+import time
+
+import requests
+
+log = logging.getLogger(__name__)
+
+# 일반 브라우저 UA. 개인정보(이메일 등)는 넣지 않는다.
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+)
+
+_CHALLENGE_MARKERS = ("<title>Just a moment", "cf-chl-", "/cdn-cgi/challenge-platform")
+
+
+class Blocked(Exception):
+    """소스가 요청을 막았다. 재시도하지 않는다."""
+
+
+class HttpClient:
+    def __init__(self, delay_sec: float = 4.0, max_retries: int = 2, timeout: float = 30.0):
+        self.delay_sec = delay_sec
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self.session = requests.Session()
+        self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+        self._last_request = 0.0
+        self.request_count = 0
+
+    def _wait(self, extra: float = 0.0) -> None:
+        wait = self.delay_sec + extra - (time.monotonic() - self._last_request)
+        if wait > 0:
+            time.sleep(wait)
+        self._last_request = time.monotonic()
+
+    def get(self, url: str, headers: dict | None = None) -> requests.Response:
+        last_error: Exception | None = None
+        for attempt in range(self.max_retries + 1):
+            self._wait(extra=self.delay_sec * attempt)  # 재시도할수록 더 오래 쉼
+            self.request_count += 1
+            try:
+                resp = self.session.get(url, headers=headers or {}, timeout=self.timeout)
+            except requests.RequestException as e:
+                last_error = e
+                log.warning("요청 실패 (%d/%d) %s: %s", attempt + 1, self.max_retries + 1, url, e)
+                continue
+
+            if resp.status_code in (403, 429):
+                raise Blocked(f"HTTP {resp.status_code}: {url}")
+            if resp.status_code >= 500:
+                last_error = requests.HTTPError(f"HTTP {resp.status_code}: {url}")
+                log.warning("서버 오류 (%d/%d) %s", attempt + 1, self.max_retries + 1, url)
+                continue
+            resp.raise_for_status()
+
+            head = resp.text[:3000]
+            if any(m in head for m in _CHALLENGE_MARKERS):
+                raise Blocked(f"봇 확인 화면: {url}")
+            return resp
+
+        raise last_error or RuntimeError(f"요청 실패: {url}")

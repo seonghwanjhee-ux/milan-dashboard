@@ -1,0 +1,179 @@
+"""Transfermarkt 수집 → Supabase 저장.
+
+하루 1회 (야간 작업):
+  1. 스쿼드: 선수 정보·계약·현재 시장가치          요청 1회
+  2. 세리에A 선수 기록                              요청 1회
+  3. 현재 부상·징계                                요청 1회
+  4. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
+     → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
+"""
+import logging
+from datetime import date, datetime
+
+from ...common.db import Db
+from ...common.http import Blocked, HttpClient
+from ...common.ids import PlayerIds
+from ...common.run_log import JobRun
+from ...common.settings import KST
+from . import parse
+
+log = logging.getLogger(__name__)
+
+BASE = "https://www.transfermarkt.com"
+CLUB_SLUG, CLUB_ID = "ac-mailand", 5
+LEAGUE = "IT1"  # 세리에A
+COMPETITION_CODE = "SA"  # football-data 코드와 맞춤
+JSON_HEADERS = {"Accept": "application/json"}
+WEEKLY_REFRESH_WEEKDAY = 0  # 월요일(KST)
+MAX_INJURY_PAGES = 10  # 한 쪽 15건 → 150건까지
+
+
+def _iso(d: date | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+def _dedupe(rows: list[dict], keys: tuple[str, ...]) -> list[dict]:
+    """한 번의 업서트에 같은 키가 두 번 있으면 Postgres가 거부하므로 마지막 것만 남긴다."""
+    return list({tuple(r[k] for k in keys): r for r in rows}.values())
+
+
+ABSENCE_KEY = ("player_id", "kind", "started_on")
+
+
+class TransfermarktCollector:
+    def __init__(self, http: HttpClient, db: Db, ids: PlayerIds, season: int, run: JobRun):
+        self.http, self.db, self.ids, self.season, self.run = http, db, ids, season, run
+
+    # 1. 스쿼드 ------------------------------------------------------------
+    def squad(self) -> list[dict]:
+        html = self.http.get(f"{BASE}/{CLUB_SLUG}/kader/verein/{CLUB_ID}/saison_id/{self.season}/plus/1").text
+        squad = parse.parse_squad(html)
+        squad_ids = []
+        for p in squad:
+            pid, created = self.ids.ensure_master(p["tm_id"], p["name"])
+            p["player_id"], p["is_new"] = pid, created
+            squad_ids.append(pid)
+        # players.id는 DB가 매기는 칸이라 업서트 대신 선수별 수정 (28회 정도)
+        for p in squad:
+            self.db.update("players", {
+                "name": p["name"], "position": p["position"],
+                "position_group": p["position_group"], "shirt_number": p["shirt_number"],
+                "birth_date": _iso(p["birth_date"]), "nationality": p["nationality"],
+                "height_cm": p["height_cm"], "foot": p["foot"], "joined_on": _iso(p["joined_on"]),
+                "contract_until": _iso(p["contract_until"]), "in_squad": True,
+            }, {"id": f"eq.{p['player_id']}"})
+        # 스쿼드에서 빠진 선수는 기록은 두고 1군 표시만 해제
+        self.db.update("players", {"in_squad": False},
+                       {"in_squad": "eq.true", "id": f"not.in.({','.join(map(str, squad_ids))})"})
+        self.run.add(len(squad))
+        self.run.details["squad"] = len(squad)
+        return squad
+
+    # 2. 세리에A 선수 기록 ---------------------------------------------------
+    def season_stats(self) -> None:
+        url = f"{BASE}/{CLUB_SLUG}/leistungsdaten/verein/{CLUB_ID}/reldata/{LEAGUE}%26{self.season}/plus/1"
+        stats = parse.parse_season_stats(self.http.get(url).text)
+        rows = []
+        for s in stats:
+            # 시즌 중 떠난 선수도 기록이 있으면 선수로 만든다 (1군 표시는 안 함)
+            pid, created = self.ids.ensure_master(s["tm_id"], s["name"])
+            if created:
+                self.db.update("players", {"in_squad": False}, {"id": f"eq.{pid}"})
+            rows.append({"player_id": pid, "season": self.season, "competition_code": COMPETITION_CODE,
+                         "source": "transfermarkt",
+                         **{k: v for k, v in s.items() if k not in ("tm_id", "name")}})
+        self.db.upsert("player_season_stats", rows, on_conflict="player_id,season,competition_code")
+        self.run.add(len(rows))
+        self.run.details["season_stats"] = len(rows)
+
+    # 3. 현재 부상·징계 ------------------------------------------------------
+    def current_absences(self) -> None:
+        html = self.http.get(f"{BASE}/{CLUB_SLUG}/sperrenundverletzungen/verein/{CLUB_ID}").text
+        absences = parse.parse_current_absences(html)
+        rows = []
+        for a in absences:
+            pid, _ = self.ids.ensure_master(a["tm_id"], a["name"])
+            rows.append({"player_id": pid, "kind": a["kind"], "reason": a["reason"],
+                         "started_on": _iso(a["started_on"]), "until_on": _iso(a["until_on"]),
+                         "games_missed": a["games_missed"], "is_current": True})
+        rows = _dedupe(rows, ABSENCE_KEY)
+        self.db.upsert("absences", rows, on_conflict="player_id,kind,started_on")
+        # 목록에서 사라진 결장은 현재 결장 해제
+        current = self.db.select("absences", {"select": "id,player_id,kind,started_on", "is_current": "eq.true"})
+        keep = {(r["player_id"], r["kind"], r["started_on"]) for r in rows}
+        stale = [str(r["id"]) for r in current if (r["player_id"], r["kind"], r["started_on"]) not in keep]
+        if stale:
+            self.db.update("absences", {"is_current": False}, {"id": f"in.({','.join(stale)})"})
+        self.run.add(len(rows))
+        self.run.details["current_absences"] = len(rows)
+        self.run.details["absences_cleared"] = len(stale)
+
+    # 4. 선수별 이력 ---------------------------------------------------------
+    def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
+        if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
+            return squad
+        latest: dict[int, int] = {}
+        for r in self.db.select("market_values", {"select": "player_id,value_eur,valued_on",
+                                                  "order": "player_id,valued_on.desc"}):
+            latest.setdefault(r["player_id"], r["value_eur"])
+        return [p for p in squad
+                if p["is_new"] or p["player_id"] not in latest
+                or (p["market_value_eur"] is not None and latest[p["player_id"]] != p["market_value_eur"])]
+
+    def player_history(self, player: dict) -> None:
+        pid, tm_id = player["player_id"], player["tm_id"]
+
+        mv = parse.parse_market_values(
+            self.http.get(f"{BASE}/ceapi/marketValueDevelopment/graph/{tm_id}", JSON_HEADERS).json())
+        self.db.insert_ignore("market_values", [
+            {"player_id": pid, "valued_on": _iso(m["valued_on"]), "value_eur": m["value_eur"],
+             "club_name": m["club_name"]} for m in mv], on_conflict="player_id,valued_on")
+
+        transfers = parse.parse_transfers(
+            self.http.get(f"{BASE}/ceapi/transferHistory/list/{tm_id}", JSON_HEADERS).json())
+        self.db.upsert("transfers", _dedupe([
+            {"player_id": pid, **{k: _iso(v) if isinstance(v, date) else v for k, v in t.items()}}
+            for t in transfers], ("tm_transfer_id",)), on_conflict="tm_transfer_id")
+
+        injury_url = f"{BASE}/{player['tm_slug']}/verletzungen/spieler/{tm_id}"
+        html = self.http.get(injury_url).text
+        injuries = parse.parse_injury_history(html)
+        pages = parse.last_page(html)
+        if pages > MAX_INJURY_PAGES:
+            self.run.mark_partial(f"부상 이력 {pages}쪽 (TM {tm_id}) — {MAX_INJURY_PAGES}쪽까지만 저장")
+        for page in range(2, min(pages, MAX_INJURY_PAGES) + 1):
+            injuries += parse.parse_injury_history(self.http.get(f"{injury_url}/page/{page}").text)
+        # is_current는 보내지 않음: 현재 결장 여부는 3번 작업이 관리
+        self.db.upsert("absences", _dedupe([
+            {"player_id": pid, "kind": i["kind"], "reason": i["reason"], "started_on": _iso(i["started_on"]),
+             "until_on": _iso(i["until_on"]), "games_missed": i["games_missed"]}
+            for i in injuries], ABSENCE_KEY), on_conflict="player_id,kind,started_on")
+
+        self.run.add(len(mv) + len(transfers) + len(injuries))
+
+    def histories(self, squad: list[dict]) -> None:
+        targets = self.players_needing_history(squad, datetime.now(KST).date())
+        self.run.details["history_players"] = len(targets)
+        done = 0
+        for p in targets:
+            try:
+                self.player_history(p)
+                done += 1
+            except Blocked:
+                raise  # 차단되면 남은 선수도 멈춘다
+            except Exception as e:  # 한 선수 실패로 전체를 멈추지 않음
+                log.exception("선수 이력 실패: %s", p["name"])
+                self.run.mark_partial(f"{p['name']} (TM {p['tm_id']}): {type(e).__name__}: {e}"[:300])
+        self.run.details["history_done"] = done
+
+
+def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, alert_webhook_url: str) -> bool:
+    with JobRun(db, job_name, "transfermarkt", alert_webhook_url) as run:
+        ids = PlayerIds(db)
+        c = TransfermarktCollector(http, db, ids, season, run)
+        squad = c.squad()
+        c.season_stats()
+        c.current_absences()
+        c.histories(squad)
+        run.details["requests"] = http.request_count
+    return run.ok

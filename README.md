@@ -11,7 +11,7 @@ AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국�
 | 0 | 수집 가능성 검증 | ✅ 완료 — [결과](docs/00-feasibility.md) |
 | 1 | 저장소·폴더 구조 | ✅ 완료 |
 | 2 | Supabase 스키마 | ✅ 완료 — [설계안·검증](docs/02-schema.md) |
-| 3 | 수집기 | |
+| 3 | 수집기 | 진행 중 — Transfermarkt 완료 ([상세](docs/03-collectors.md)) |
 | 4 | 화면 | |
 | 5 | Cloud Run Jobs·예약 실행 | |
 | 6 | 뉴스 RSS·요약 | |
@@ -82,7 +82,14 @@ docs/           검증 결과, 설계 문서
 ### 수집기 (Python)
 ```bash
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install -r collectors/requirements.txt
+.venv/Scripts/python.exe -m pip install -r collectors/requirements-dev.txt
+```
+
+`.env`를 채운 뒤 저장소 루트에서 실행합니다. 자세한 내용은 [docs/03-collectors.md](docs/03-collectors.md).
+
+```bash
+.venv/Scripts/python.exe -m collectors.jobs.nightly
+.venv/Scripts/python.exe -m pytest collectors/tests -q
 ```
 
 ### 프론트엔드
