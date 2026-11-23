@@ -1,0 +1,51 @@
+"""football-data.org 수집 → Supabase 저장. 요청 2회 (경기 목록, 세리에A 순위표).
+
+무료 등급은 분당 10회 제한이라 요청 사이 7초를 둔다.
+유로파리그·코파 이탈리아는 무료 등급에 없어 받을 수 없다.
+"""
+import logging
+from datetime import datetime
+
+from ...common.db import Db
+from ...common.http import HttpClient
+from ...common.run_log import JobRun
+from ...common.settings import KST
+from . import parse
+
+log = logging.getLogger(__name__)
+
+API = "https://api.football-data.org/v4"
+LEAGUE_CODE = "SA"
+
+
+def run_football_data(api_key: str, db: Db, season: int, job_name: str, alert_webhook_url: str) -> bool:
+    with JobRun(db, job_name, "football_data", alert_webhook_url) as run:
+        if not api_key:
+            raise RuntimeError("FOOTBALL_DATA_API_KEY가 비어 있습니다")
+        http = HttpClient(delay_sec=7.0, max_retries=2)
+        headers = {"X-Auth-Token": api_key}
+
+        matches = parse.parse_matches(
+            http.get(f"{API}/teams/{parse.MILAN_TEAM_ID}/matches?season={season}", headers).json())
+        if not matches:
+            raise RuntimeError("밀란 경기 0건 — 응답 형식이나 시즌 값을 확인")
+        # xG·Understat 칸은 보내지 않아서 덮어쓰지 않음
+        db.upsert("matches", matches, on_conflict="fd_match_id")
+        run.add(len(matches))
+        run.details["matches"] = len(matches)
+        run.details["competitions"] = sorted({m["competition_code"] for m in matches})
+
+        st_season, matchday, table = parse.parse_standings(
+            http.get(f"{API}/competitions/{LEAGUE_CODE}/standings", headers).json(), LEAGUE_CODE)
+        if not table:
+            raise RuntimeError("순위표 0행")
+        today = datetime.now(KST).date().isoformat()
+        # 같은 날 여러 번 돌면 그날 행을 최신 값으로 덮어씀
+        db.upsert("standings_snapshots",
+                  [{**r, "season": st_season, "snapshot_date": today, "matchday": matchday} for r in table],
+                  on_conflict="competition_code,season,snapshot_date,team_fd_id")
+        run.add(len(table))
+        run.details["standings_rows"] = len(table)
+        run.details["matchday"] = matchday
+        run.details["requests"] = http.request_count
+    return run.ok

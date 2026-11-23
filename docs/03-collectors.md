@@ -5,8 +5,9 @@
 | 소스 | 작업 | 상태 |
 |---|---|---|
 | Transfermarkt | `milan-nightly` | ✅ 완료, 실제 Supabase에 적재 |
-| football-data.org | `milan-frequent` | API 키 대기 |
-| Understat | `milan-frequent` (상태 확인) | 사이트 복구 대기 |
+| football-data.org | `milan-frequent` | ✅ 완료 (세리에A) |
+| Transfermarkt 일정 | `milan-nightly` | ✅ 완료 (유로파리그·코파 이탈리아 보충) |
+| Understat | `milan-frequent` (상태 확인) | ✅ 상태 확인만. 사이트 복구 대기 |
 | 경기별 선수 기록 | — | football-data 경기 목록이 생긴 뒤 Transfermarkt에서 확인 |
 
 ## 구조
@@ -22,8 +23,13 @@ collectors/
   sources/transfermarkt/
     parse.py      페이지·JSON → dict (네트워크·DB 없음, 단위 테스트 대상)
     collect.py    요청 → 파싱 → 저장
+  sources/football_data/
+    parse.py, collect.py
+  sources/understat/
+    check.py      복구 여부만 확인
   jobs/
     nightly.py    milan-nightly 진입점
+    frequent.py   milan-frequent 진입점
   tests/          단위 테스트 (pytest)
 ```
 
@@ -34,6 +40,7 @@ collectors/
 | 1 | 스쿼드: 선수 정보, 계약 만료, 현재 시장가치 | 1 | `players` (빠진 선수는 1군 표시만 해제) |
 | 2 | 세리에A 선수 기록 | 1 | `player_season_stats` (덮어쓰기) |
 | 3 | 현재 부상·징계 | 1 | `absences` (`is_current`, 목록에서 사라지면 해제) |
+| 3-1 | 클럽 일정 (전 대회) | 1 | `matches`: football-data에 없는 대회만 추가, 세리에A·챔스는 경기 번호만 연결 |
 | 4 | 선수별 시장가치·이적·부상 이력 | 선수당 3 (+부상 이력 추가 쪽) | `market_values`(새 날짜만), `transfers`, `absences` |
 
 4번은 매일 전원을 받지 않습니다. **새 선수, 시장가치가 바뀐 선수, 이력이 없는 선수**만 받고, **월요일(KST)** 에 한 번 전원을 갱신합니다. 시장가치는 1년에 몇 번만 바뀌므로 평일 요청은 대부분 3회입니다.
@@ -64,12 +71,52 @@ collectors/
 - **부상 이력**: 선수당 10쪽(150건)까지만 받습니다.
 - **클라우드 IP**: 로컬 PC에서만 확인했습니다. Cloud Run에서 막히면 같은 명령을 로컬 PC에서 예약 실행하는 경로로 갑니다.
 
+## milan-frequent (football-data.org + Understat 확인)
+
+| 순서 | 내용 | 요청 수 | 저장 |
+|---|---|---|---|
+| 1 | 밀란 경기 목록 (일정·결과) | 1 | `matches` (`fd_match_id` 기준 갱신, xG 칸은 건드리지 않음) |
+| 2 | 세리에A 순위표 20개 팀 | 1 | `standings_snapshots` (KST 날짜별 1벌, 같은 날은 최신값으로) |
+| 3 | Understat 복구 여부 | 1 | `job_runs`에 `blocked`/`success`만 기록 |
+
+- 무료 등급은 분당 10회 제한이라 요청 사이 7초를 둡니다. 한 번 실행에 football-data 요청은 2회입니다.
+- Understat은 점검 중이 예상된 상태라 매번 알림을 보내지 않고, **복구를 처음 감지했을 때만** 알림을 보냅니다. 작업 성공·실패 판단에도 넣지 않습니다.
+
+### 첫 실행 결과 (2026-11-23, 로컬 PC)
+- `football_data` success: 경기 38건(끝난 경기 12), 순위표 20행, 요청 2회, 7초
+- 결과 자동 계산 8승 3무 1패 → 승점 27로 순위표(4위, 27점)와 일치
+- 다음 경기: 13라운드 칼리아리 원정, 2026-11-30 19:45 UTC (KST 12/1 04:45)
+- 두 번 실행해도 경기 38건·순위표 20행 그대로 (중복 없음)
+- `understat` blocked: 여전히 점검 페이지
+
+## 유로파리그·코파 이탈리아 보충 (Transfermarkt 일정)
+
+밀란은 이번 시즌 **세리에A와 유로파리그**에 나가는데, 유로파리그(EL)와 코파 이탈리아는 football-data **무료 등급에 없습니다**. 그래서 야간 작업에서 Transfermarkt 클럽 일정 페이지(요청 1회)로 보충합니다.
+
+- **나누는 기준**: football-data가 주는 대회(세리에A·챔스)는 Transfermarkt에서 다시 넣지 않고 `tm_match_id`만 연결합니다(같은 대회 + 이탈리아 날짜 + 홈/원정). 나머지 대회는 `tm_match_id` 기준으로 추가·갱신합니다. 같은 경기가 두 번 들어가지 않습니다.
+- **시각**: Transfermarkt는 이탈리아 현지 시각이라 `Europe/Rome`(여름 UTC+2, 겨울 UTC+1)으로 UTC 변환합니다. 시각이 "Unknown"이면 `kickoff_time_tbd = true`, `kickoff_at`은 현지 0시.
+- **점수**: 결과는 홈:원정 순서. 세리에A 12경기를 football-data와 대조해 모두 일치함을 확인했습니다.
+- **상태값**: football-data와 같게 FINISHED / TIMED(시각 확정) / SCHEDULED(시각 미정).
+- **반영 시점**: 하루 1회라 목요일 밤 유로파리그 결과는 다음 날 야간 작업(KST 04:23)에 들어옵니다.
+
+### 결과 (2026-11-23)
+- 경기 47개: 세리에A 38, 유로파리그 8, 코파 이탈리아 1 (16강 몬차전)
+- 세리에A 38경기 모두 `tm_match_id` 연결. football-data 작업을 다시 돌려도 연결 유지
+- 유로파리그 1승 3패, 득실 4:7 — Transfermarkt 시즌 기록과 일치
+- 다음 경기가 세리에A 칼리아리전이 아니라 **유로파리그 올림피아코스 원정 (KST 11/27 02:45)** 으로 바로잡힘
+
 ## 실행 방법
 
 저장소 루트에서 (`.env`에 `SUPABASE_URL`, `SUPABASE_SECRET_KEY` 필요):
 
 ```bash
 .venv/Scripts/python.exe -m collectors.jobs.nightly
+```
+
+`.env`에 `FOOTBALL_DATA_API_KEY`도 필요:
+
+```bash
+.venv/Scripts/python.exe -m collectors.jobs.frequent
 ```
 
 테스트:

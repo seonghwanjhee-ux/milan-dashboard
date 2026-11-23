@@ -8,7 +8,8 @@
      → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
 """
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, time, timezone
+from zoneinfo import ZoneInfo
 
 from ...common.db import Db
 from ...common.http import Blocked, HttpClient
@@ -26,6 +27,33 @@ COMPETITION_CODE = "SA"  # football-data 코드와 맞춤
 JSON_HEADERS = {"Accept": "application/json"}
 WEEKLY_REFRESH_WEEKDAY = 0  # 월요일(KST)
 MAX_INJURY_PAGES = 10  # 한 쪽 15건 → 150건까지
+ITALY = ZoneInfo("Europe/Rome")  # Transfermarkt 일정 시각 기준
+# football-data 무료 등급이 주는 대회: 이 대회 경기는 Transfermarkt로 넣지 않고 번호만 연결
+FOOTBALL_DATA_COMPETITIONS = {"SA", "CL"}
+
+
+def fixture_to_match(f: dict, code: str, name: str, season: int) -> dict:
+    """Transfermarkt 일정 한 줄 → matches 행 (밀란 기준 점수, UTC 시각)."""
+    tbd = f["local_time"] is None
+    local = datetime.combine(f["date"], time(*(f["local_time"] or (0, 0))), tzinfo=ITALY)
+    finished = f["home_goals"] is not None
+    ours, theirs = ((f["home_goals"], f["away_goals"]) if f["is_home"] else (f["away_goals"], f["home_goals"]))
+    return {
+        "tm_match_id": f["tm_match_id"],
+        "competition_code": code,
+        "competition_name": name,
+        "season": season,
+        "matchday": f["matchday"],
+        "stage": None if f["matchday"] else f["round_label"] or None,
+        "kickoff_at": local.astimezone(timezone.utc).isoformat(),
+        "kickoff_time_tbd": tbd,
+        # football-data 상태값과 맞춤: 시각 확정 TIMED, 미정 SCHEDULED
+        "status": "FINISHED" if finished else ("SCHEDULED" if tbd else "TIMED"),
+        "is_home": f["is_home"],
+        "opponent_name": f["opponent_name"],
+        "milan_goals": ours,
+        "opponent_goals": theirs,
+    }
 
 
 def _iso(d: date | None) -> str | None:
@@ -108,6 +136,47 @@ class TransfermarktCollector:
         self.run.details["current_absences"] = len(rows)
         self.run.details["absences_cleared"] = len(stale)
 
+    # 3-1. 일정 보충 (유로파리그·코파 등) --------------------------------------
+    def fixtures(self) -> None:
+        html = self.http.get(f"{BASE}/{CLUB_SLUG}/spielplan/verein/{CLUB_ID}/saison_id/{self.season}").text
+        fixtures = parse.parse_fixtures(html)
+
+        supplement, linkable = [], []
+        for f in fixtures:
+            code_name = parse.COMPETITIONS.get(f["competition"])
+            if not code_name:
+                self.run.mark_partial(f"모르는 대회 '{f['competition']}' — 건너뜀")
+                continue
+            code, name = code_name
+            if code in FOOTBALL_DATA_COMPETITIONS:
+                linkable.append((code, f))
+            else:
+                supplement.append(fixture_to_match(f, code, name, self.season))
+
+        supplement = _dedupe(supplement, ("tm_match_id",))
+        self.db.upsert("matches", supplement, on_conflict="tm_match_id")
+
+        # football-data 경기에 Transfermarkt 번호 연결: 같은 대회·이탈리아 날짜·홈/원정
+        fd_rows = self.db.select("matches", {
+            "select": "id,competition_code,kickoff_at,is_home,tm_match_id",
+            "competition_code": f"in.({','.join(sorted(FOOTBALL_DATA_COMPETITIONS))})",
+            "fd_match_id": "not.is.null"})
+        by_key = {(r["competition_code"],
+                   datetime.fromisoformat(r["kickoff_at"]).astimezone(ITALY).date(), r["is_home"]): r
+                  for r in fd_rows}
+        linked = 0
+        for code, f in linkable:
+            row = by_key.get((code, f["date"], f["is_home"]))
+            if row and row["tm_match_id"] != f["tm_match_id"]:
+                self.db.update("matches", {"tm_match_id": f["tm_match_id"]}, {"id": f"eq.{row['id']}"})
+                linked += 1
+        self.run.add(len(supplement))
+        self.run.details["fixtures_supplement"] = len(supplement)
+        self.run.details["fixtures_by_competition"] = {
+            c: sum(1 for m in supplement if m["competition_code"] == c)
+            for c in sorted({m["competition_code"] for m in supplement})}
+        self.run.details["fixtures_linked"] = linked
+
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
         if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
@@ -174,6 +243,7 @@ def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, aler
         squad = c.squad()
         c.season_stats()
         c.current_absences()
+        c.fixtures()
         c.histories(squad)
         run.details["requests"] = http.request_count
     return run.ok

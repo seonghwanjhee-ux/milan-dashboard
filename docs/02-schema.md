@@ -115,3 +115,4 @@ erDiagram
 | 2026-11-23 | 순위 변동 기준 | **지난 라운드 대비**. `standings_snapshots`에서 `matchday`가 다른 가장 최근 스냅샷과 비교 |
 | 2026-11-23 | 이적 이력 | 선수 상세에 표시 (`transfers` 테이블 유지). 선수당 요청 1회로 0단계에서 수집 확인됨 |
 | 2026-11-23 | 경기별 선수 기록 | 3단계에서 Transfermarkt 선수별 경기 기록을 확인. 안 되면 Understat 복구 때까지 비워 둠 |
+| 2026-11-23 | 유로파리그·코파 경기 | Transfermarkt 일정으로 보충. `matches`에 `tm_match_id`(고유), `kickoff_time_tbd` 추가 (`20261123010000_matches_tm_supplement.sql`) |

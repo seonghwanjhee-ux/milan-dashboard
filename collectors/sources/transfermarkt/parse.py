@@ -233,6 +233,91 @@ def parse_injury_history(html: str) -> list[dict]:
     return out
 
 
+# 일정 페이지 대회 상자 제목 → (우리 코드, 표시 이름)
+COMPETITIONS = {
+    "Serie A": ("SA", "Serie A"),
+    "UEFA Champions League": ("CL", "UEFA Champions League"),
+    "UEFA Europa League": ("EL", "UEFA Europa League"),
+    "UEFA Conference League": ("UCL3", "UEFA Conference League"),
+    "Italy Cup": ("CI", "Coppa Italia"),
+    "Coppa Italia": ("CI", "Coppa Italia"),
+    "Supercoppa Italiana": ("SCI", "Supercoppa Italiana"),
+    "Italy Super Cup": ("SCI", "Supercoppa Italiana"),
+}
+FIXTURE_HEADERS = ["Matchday", "Date", "Time", "Venue", "Opponent", "Result"]
+
+
+def _expanded_header_index(table: Tag, required: list[str]) -> tuple[dict[str, int], int]:
+    """colspan을 펼친 제목 → 칸 번호 (여러 칸이면 마지막 칸). (색인, 전체 칸 수)"""
+    names: list[str] = []
+    for th in table.select("thead th"):
+        names += [th.get_text(" ", strip=True)] * int(th.get("colspan") or 1)
+    index = {n: i for i, n in enumerate(names)}
+    missing = [r for r in required if r not in index]
+    if missing:
+        raise ParseError(f"일정 표 제목 없음: {missing} (현재 제목: {names})")
+    return index, len(names)
+
+
+def parse_local_time(text: str) -> tuple[int, int] | None:
+    """'8:45 PM' → (20, 45). 'Unknown'·'-' → None."""
+    m = re.fullmatch(r"\s*(\d{1,2}):(\d{2})\s*([AP]M)?\s*", text or "", re.I)
+    if not m:
+        return None
+    hour, minute, ampm = int(m[1]), int(m[2]), (m[3] or "").upper()
+    if ampm == "PM" and hour != 12:
+        hour += 12
+    elif ampm == "AM" and hour == 12:
+        hour = 0
+    return hour, minute
+
+
+def parse_fixtures(html: str) -> list[dict]:
+    """클럽 일정(/spielplan/verein/{id}/saison_id/{season}) → 대회별 경기.
+
+    시각은 이탈리아 현지 시간 그대로(local_time), 결과는 홈:원정 순서.
+    """
+    out = []
+    for box in _soup(html).select("div.box"):
+        headline = box.select_one("h2")
+        table = box.select_one("table")
+        if not headline or not table:
+            continue
+        heads = [th.get_text(" ", strip=True) for th in table.select("thead th")]
+        if not all(h in heads for h in ("Matchday", "Date", "Result")):
+            continue  # 기록 요약·순위표 같은 다른 상자
+        competition = headline.get_text(" ", strip=True)
+        col, width = _expanded_header_index(table, FIXTURE_HEADERS)
+        for tr in table.select("tbody > tr"):
+            tds = tr.find_all("td", recursive=False)
+            if len(tds) != width:
+                if len(tds) > 1:
+                    raise ParseError(f"일정 표 칸 수 {len(tds)} ≠ 제목 칸 수 {width} ({competition})")
+                continue
+            link = tr.select_one("a[href*='/spielbericht/']")
+            m = re.search(r"/spielbericht/(\d+)", link["href"]) if link else None
+            day = parse_date(tds[col["Date"]].get_text())
+            if not m or not day:
+                continue
+            result = re.fullmatch(r"\s*(\d+):(\d+)\s*", tds[col["Result"]].get_text(" ", strip=True))
+            opponent = tds[col["Opponent"]].select_one("a")
+            round_label = tds[col["Matchday"]].get_text(" ", strip=True)
+            out.append({
+                "competition": competition,
+                "tm_match_id": int(m[1]),
+                "round_label": round_label,
+                "matchday": int(round_label) if round_label.isdigit() else None,
+                "date": day,
+                "local_time": parse_local_time(tds[col["Time"]].get_text(" ", strip=True)),
+                "is_home": tds[col["Venue"]].get_text(strip=True) == "H",
+                "opponent_name": (opponent.get_text(strip=True) if opponent else None)
+                                 or tds[col["Opponent"]].get_text(" ", strip=True),
+                "home_goals": int(result[1]) if result else None,
+                "away_goals": int(result[2]) if result else None,
+            })
+    return out
+
+
 def last_page(html: str) -> int:
     """쪽 번호 링크('/page/3')에서 가장 큰 번호. 쪽 나눔이 없으면 1."""
     pages = [int(m[1]) for a in _soup(html).select("div.pager a[href], ul.tm-pagination a[href]")

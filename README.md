@@ -11,7 +11,7 @@ AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국�
 | 0 | 수집 가능성 검증 | ✅ 완료 — [결과](docs/00-feasibility.md) |
 | 1 | 저장소·폴더 구조 | ✅ 완료 |
 | 2 | Supabase 스키마 | ✅ 완료 — [설계안·검증](docs/02-schema.md) |
-| 3 | 수집기 | 진행 중 — Transfermarkt 완료 ([상세](docs/03-collectors.md)) |
+| 3 | 수집기 | 진행 중 — Transfermarkt·football-data·유로파리그 보충 완료 ([상세](docs/03-collectors.md)) |
 | 4 | 화면 | |
 | 5 | Cloud Run Jobs·예약 실행 | |
 | 6 | 뉴스 RSS·요약 | |
@@ -89,6 +89,7 @@ python -m venv .venv
 
 ```bash
 .venv/Scripts/python.exe -m collectors.jobs.nightly
+.venv/Scripts/python.exe -m collectors.jobs.frequent
 .venv/Scripts/python.exe -m pytest collectors/tests -q
 ```
 
