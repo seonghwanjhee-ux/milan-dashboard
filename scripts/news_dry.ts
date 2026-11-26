@@ -1,7 +1,7 @@
 // 뉴스 수집 점검용 (DB에 쓰지 않음): 실제 피드를 읽어 걸러지는 양을 보고,
 // GEMINI_API_KEY가 .env에 있으면 Gemini 요약까지 한 번 돌려 결과를 출력한다.
 // 실행: deno run --allow-net --allow-env --allow-read scripts/news_dry.ts
-import { buildPrompt, credibilityOf, mentionsMilan, parseFeed, parseOfficialList, sanitizeCurated, type FeedItem, type Source } from "../supabase/functions/news-rss/lib.ts";
+import { buildPrompt, credibilityOf, extractArticleText, mentionsMilan, parseFeed, parseOfficialList, sanitizeCurated, type FeedItem, type Source } from "../supabase/functions/news-rss/lib.ts";
 import { callGemini } from "../supabase/functions/news-rss/run.ts";
 
 const SOURCES: Source[] = [
@@ -39,6 +39,16 @@ if (!key) {
   Deno.exit(0);
 }
 const sample = picked.slice(0, 12);
+// 실제 함수와 같이 원문 본문을 붙인다 (유튜브 제외)
+for (const p of sample) {
+  if (p.source.kind === "youtube") continue;
+  try {
+    const html = await (await fetch(p.item.url, { headers: { "User-Agent": UA } })).text();
+    const body = extractArticleText(html);
+    if (body.length > p.item.description.length) p.item.body = body;
+  } catch { /* 소개글로 요약 */ }
+  console.log(`본문 ${String(p.item.body?.length ?? 0).padStart(4)}자 | 소개 ${String(p.item.description.length).padStart(4)}자 | ${p.source.name}`);
+}
 const t0 = Date.now();
 const out = await callGemini(key, buildPrompt(sample.map((p, id) => ({ id, source: p.source.name, item: p.item })), []));
 console.log(`\nGemini ${sample.length}건 요약: ${((Date.now() - t0) / 1000).toFixed(1)}초\n`);

@@ -6,7 +6,8 @@ export type Source = {
   tier: number | null; milan_filter: boolean; credibility: Credibility;
 };
 export type Credibility = "official" | "reliable" | "rumor";
-export type FeedItem = { title: string; url: string; publishedAt: string; description: string };
+/** body: 원문 페이지에서 뽑은 본문 (요약 재료로만 쓰고 저장하지 않음) */
+export type FeedItem = { title: string; url: string; publishedAt: string; description: string; body?: string };
 export type Reporter = { name: string; tier: number; aliases: string[] };
 
 /** Gemini가 기사마다 돌려주는 값 */
@@ -89,6 +90,46 @@ export function parseOfficialList(html: string, base = "https://www.acmilan.com"
     }
   }
   return [...seen.values()].map(({ fromText: _, ...item }) => item);
+}
+
+/**
+ * 기사 페이지에서 본문 텍스트만 뽑는다 (요약 재료로만 쓰고 저장하지 않음).
+ * 1순위 JSON-LD articleBody, 2순위 <article> 안의 문단, 3순위 페이지의 긴 문단들, 마지막으로 og:description.
+ */
+export function extractArticleText(html: string, maxChars = 3500): string {
+  const clip = (s: string) => s.length > maxChars ? s.slice(0, maxChars) : s;
+
+  for (const m of html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const found = findArticleBody(JSON.parse(m[1]));
+      if (found && found.length > 200) return clip(stripHtml(found));
+    } catch { /* 깨진 JSON-LD는 건너뜀 */ }
+  }
+
+  const cleaned = html.replace(/<(script|style|noscript|aside|nav|footer|header|form|figure)[\s\S]*?<\/\1>/gi, " ");
+  const scope = cleaned.match(/<article[\s\S]*?<\/article>/i)?.[0] ?? cleaned;
+  const paras = [...scope.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((m) => stripHtml(m[1]))
+    .filter((t) => t.length >= 40 && !/cookie|newsletter|subscribe|iscriviti|privacy|©/i.test(t));
+  const body = paras.join("\n");
+  if (body.length > 200) return clip(body);
+
+  const og = html.match(/<meta[^>]+(?:property|name)="(?:og:description|description)"[^>]+content="([^"]*)"/i)?.[1];
+  return clip(stripHtml(og ?? body));
+}
+
+function findArticleBody(node: unknown): string | null {
+  if (!node || typeof node !== "object") return null;
+  if (Array.isArray(node)) {
+    for (const n of node) { const f = findArticleBody(n); if (f) return f; }
+    return null;
+  }
+  const o = node as Record<string, unknown>;
+  if (typeof o.articleBody === "string") return o.articleBody;
+  for (const k of ["@graph", "mainEntity", "mainEntityOfPage"]) {
+    const f = findArticleBody(o[k]); if (f) return f;
+  }
+  return null;
 }
 
 export function mentionsMilan(item: FeedItem): boolean {
@@ -209,7 +250,15 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
 
 필드 규칙:
 - is_milan: AC밀란 1군(남자팀)에 관한 기사면 true. 인테르(Inter Milan) 기사, 밀란이 스치듯 언급만 된 기사는 false.
-- summary_ko: 한국어 요약 1~3줄(줄바꿈으로 구분). 주어진 제목·소개글에 있는 사실만 쓰고 추측을 보태지 않는다. 원문 문장을 그대로 번역해 길게 옮기지 말고 핵심만. 문장 끝은 "~했다", "~이다" 같은 기사체로 통일한다("~습니다" 쓰지 않음). 선수·감독 이름은 한국에서 흔히 쓰는 표기(예: 레앙, 풀리시치, 메냥, 카디날레).
+- summary_ko: 한국 팬이 원문을 안 읽어도 내용을 알 수 있는 한국어 요약. 줄바꿈으로 구분한 정확히 3줄, 한 줄은 한 문장(40~80자).
+  1줄: 무슨 일인지 핵심 사실 (누가, 무엇을, 언제).
+  2줄: 기사에 나온 구체적 정보 — 이름, 금액, 계약 기간, 부상 부위와 복귀 시점, 예상 라인업·포메이션, 발언의 요지, 협상 단계 등 숫자와 고유명사를 넣는다.
+  3줄: 맥락이나 영향, 다음 일정 (기사에 있는 범위에서).
+  독자는 한국 팬이므로 "국내"라는 말 대신 "이탈리아"처럼 나라를 밝힌다.
+  금액은 정확히 옮긴다: m = 백만, bn = 10억. 예) €70m → 7,000만 유로, €1.5m → 150만 유로, €40m → 4,000만 유로, €1.2bn → 12억 유로, 70 milioni → 7,000만 유로. 단위가 헷갈리면 원문 표기(€70m)를 그대로 쓴다.
+  금지: 제목을 그대로 되풀이하는 문장, "경기를 치른다"·"관심을 보이고 있다"처럼 내용 없는 일반론, 기사에 없는 추측, 원문 문장을 길게 그대로 옮기기(직접 인용은 짧게).
+  본문이 거의 없어 정보가 정말 부족하면 아는 만큼만 1~2줄로 쓰고 importance를 낮춘다.
+  문장 끝은 "~했다", "~이다" 같은 기사체로 통일한다("~습니다" 쓰지 않음). 선수·감독 이름은 한국에서 흔히 쓰는 표기(예: 레앙, 풀리시치, 메냥, 카디날레, 아모림).
 - topics: transfer(이적·계약), injury(부상·징계), match(경기·라인업·결과), interview(인터뷰·발언), official(구단 공식 발표), other 중 해당하는 것.
 - cited_reporter: 기사가 정보의 원래 출처로 밝힌 기자·매체 이름(예: "Di Marzio", "Sky Sport", "Gazzetta", "Romano"). 기사를 쓴 기자 본인이나 기사를 실은 매체 이름은 넣지 않는다. 원래 출처가 없으면 null.
 - is_official_announcement: 구단 공식 발표·성명을 전하는 기사면 true.
@@ -223,6 +272,6 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
     ? recentKeys.map((r) => `- ${r.key} : ${r.title}`).join("\n")
     : "(없음)";
   const list = items.map(({ id, source, item }) =>
-    `[id=${id}] (${source})\n제목: ${item.title}\n소개: ${item.description.slice(0, 1200) || "(없음)"}`).join("\n\n");
+    `[id=${id}] (${source})\n제목: ${item.title}\n본문: ${(item.body || item.description).slice(0, 3500) || "(없음)"}`).join("\n\n");
   return `${rules}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
 }

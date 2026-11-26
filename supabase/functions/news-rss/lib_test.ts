@@ -99,3 +99,18 @@ Deno.test("선수 태그: 전체 이름 또는 4글자 이상 성", () => {
   const item = { title: "Leao and Modric back", url: "", publishedAt: "", description: "su" };
   assertEquals(mentionedPlayers(item, players), [1, 2]);
 });
+
+Deno.test("본문 추출: JSON-LD articleBody 우선, 없으면 <article> 문단", async () => {
+  const { extractArticleText } = await import("./lib.ts");
+  const body = "Il Milan sta valutando Endrick. ".repeat(10);
+  const ld = `<script type="application/ld+json">{"@graph":[{"@type":"NewsArticle","articleBody":"${body}"}]}</script><p>altro</p>`;
+  assertEquals(extractArticleText(ld).startsWith("Il Milan sta valutando Endrick."), true);
+  const html = `<nav><p>menu menu menu menu menu menu menu menu menu menu</p></nav><article><p>${"Modric resterà fuori per tre settimane secondo lo staff. ".repeat(3)}</p>
+    <p>Accetta i cookie per continuare a leggere questo articolo completo.</p><p>${"Jashari partirà titolare contro l'Olympiacos in Europa League. ".repeat(2)}</p></article>`;
+  const t = extractArticleText(html);
+  assertEquals(t.includes("Modric resterà fuori"), true);
+  assertEquals(t.includes("Jashari partirà titolare"), true);
+  assertEquals(t.includes("cookie"), false);
+  assertEquals(t.includes("menu"), false);
+  assertEquals(extractArticleText(html, 50).length, 50);
+});

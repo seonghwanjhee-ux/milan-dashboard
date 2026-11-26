@@ -1,10 +1,25 @@
 // 한 번 실행: 소스 수집 → 밀란 기사 거르기 → Gemini 요약·분류 → 신뢰도·묶기 → 저장
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
 import {
-  buildPrompt, credibilityOf, CURATION_SCHEMA, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
+  buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
   parseOfficialList, sanitizeCurated, sha256, betterThan,
   type Curated, type FeedItem, type Reporter, type Source,
 } from "./lib.ts";
+
+/** 원문 페이지에서 본문을 뽑아 붙인다 (동시에 4개씩). 유튜브는 영상 설명을 그대로 쓴다. 실패하면 소개글로 요약 */
+async function attachBodies<T extends { source: Pick<Source, "kind">; item: FeedItem }>(list: T[]): Promise<number> {
+  let ok = 0;
+  for (let i = 0; i < list.length; i += 4) {
+    await Promise.all(list.slice(i, i + 4).map(async (c) => {
+      if (c.source.kind === "youtube") return;
+      try {
+        const body = extractArticleText(await fetchText(c.item.url));
+        if (body.length > c.item.description.length) { c.item.body = body; ok += 1; }
+      } catch { /* 본문을 못 읽으면 소개글로 요약 */ }
+    }));
+  }
+  return ok;
+}
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
@@ -16,7 +31,7 @@ type Candidate = { source: Source; item: FeedItem; urlHash: string };
 
 export type RunResult = {
   status: "success" | "partial" | "failed";
-  fetched: number; candidates: number; inserted: number; shown: number; grouped: number;
+  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number;
   errors: string[];
 };
 
@@ -124,6 +139,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     db.from("news_reporters").select("name,tier,aliases"),
     db.from("players").select("id,name").eq("in_squad", true),
   ]);
+  res.bodies = await attachBodies(todo);
   let curated: Curated[];
   try {
     curated = await callGemini(geminiKey, buildPrompt(
@@ -179,6 +195,52 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     if (row.is_primary) res.shown += 1;
     const ids = mentionedPlayers(c.item, players ?? []);
     if (ids.length) await db.from("news_article_players").insert(ids.map((player_id) => ({ article_id: ins.id, player_id })));
+  }
+  return finish(res);
+}
+
+/**
+ * 이미 저장된 밀란 기사를 원문 본문으로 다시 요약한다 (요약 방식을 바꾼 뒤 한 번 돌리는 용도).
+ * 같은 소식 묶기(story_key, is_primary)는 그대로 두고 요약·주제·인용 기자·중요도·신뢰도만 고친다.
+ */
+export async function resummarize(db: SupabaseClient, geminiKey: string, hours = 72): Promise<RunResult> {
+  const res: RunResult = { status: "success", fetched: 0, candidates: 0, inserted: 0, shown: 0, grouped: 0, errors: [] };
+  const [{ data: rows, error }, { data: sources }, { data: reporters }] = await Promise.all([
+    db.from("news_articles").select("id,title,url,published_at,source_id").not("summary_ko", "is", null)
+      .gte("published_at", hoursAgo(hours)).order("published_at", { ascending: false }),
+    db.from("news_sources").select("id,name,feed_url,kind,tier,milan_filter,credibility"),
+    db.from("news_reporters").select("name,tier,aliases"),
+  ]);
+  if (error) throw new Error(error.message);
+  const list = (rows ?? []).map((r) => ({
+    id: r.id as number,
+    source: (sources ?? []).find((s) => s.id === r.source_id) as Source,
+    item: { title: r.title, url: r.url, publishedAt: r.published_at, description: "" } as FeedItem,
+  })).filter((x) => x.source);
+  res.candidates = list.length;
+  res.bodies = await attachBodies(list);
+
+  for (let i = 0; i < list.length; i += 10) {
+    const batch = list.slice(i, i + 10);
+    let out: Curated[];
+    try {
+      out = await callGemini(geminiKey, buildPrompt(batch.map((b, id) => ({ id, source: b.source.name, item: b.item })), []));
+    } catch (e) {
+      res.errors.push((e as Error).message);
+      continue;
+    }
+    for (const raw of out) {
+      const b = batch[raw.id];
+      if (!b) continue;
+      const k = sanitizeCurated(raw);
+      if (!k.is_milan) continue;
+      const { credibility } = credibilityOf(b.source, k, (reporters ?? []) as Reporter[]);
+      const { error: ue } = await db.from("news_articles").update({
+        summary_ko: k.summary_ko, topics: k.topics, cited_reporter: k.cited_reporter, importance: k.importance,
+        credibility, summarized_at: new Date().toISOString(),
+      }).eq("id", b.id);
+      if (ue) res.errors.push(ue.message); else res.inserted += 1;
+    }
   }
   return finish(res);
 }
