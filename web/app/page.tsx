@@ -10,7 +10,7 @@ import { Card, Empty } from "@/components/ui";
 export default async function DashboardPage() {
   const season = await getSeason();
   const [overview, standings, squad, absences, news] = await Promise.all([
-    getMatchOverview(season), getStandings(season), getSquad(season), getCurrentAbsences(), getNews(6),
+    getMatchOverview(season), getStandings(season), getSquad(season), getCurrentAbsences(), getNews(30),
   ]);
   // 다음 경기 날짜까지 복귀하지 못하는 결장자. 복귀 예상일은 유럽 날짜라 KST가 아닌 UTC 날짜와 비교
   const kickoffDay = overview.next?.kickoff_at.slice(0, 10);
@@ -41,7 +41,7 @@ export default async function DashboardPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         <ContractTimeline players={squad} />
         <Card title="뉴스" action={<Link href="/news" className="text-xs text-muted hover:text-ink">전체 보기 →</Link>} className="h-full">
-          <NewsFeed items={news} limit={6} />
+          <NewsFeed items={news} limit={6} compact />
         </Card>
       </div>
     </div>

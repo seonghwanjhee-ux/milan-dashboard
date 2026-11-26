@@ -102,7 +102,10 @@ export type Standings = {
 export type NewsItem = {
   id: number; title: string; url: string; published_at: string; summary_ko: string | null;
   credibility: "official" | "reliable" | "rumor"; topics: string[]; source_name: string;
+  cited_reporter: string | null; importance: number | null; story_key: string | null;
   players: { id: number; name: string; name_ko: string | null }[];
+  /** 같은 소식을 다룬 다른 기사 (대표가 아닌 것) */
+  related: { source_name: string; url: string }[];
 };
 
 // ---------- 조회 ----------
@@ -179,12 +182,13 @@ export async function getStandings(season: number): Promise<Standings> {
     .order("position"), "순위표") as StandingRow[];
   const milan = table.find((r) => r.team_fd_id === MILAN_FD_ID) ?? null;
 
-  // 지난 라운드 = 라운드 번호가 지금보다 작은 가장 최근 스냅샷
+  // 지난 라운드 = 밀란이 지금보다 한 경기 이상 덜 치렀던 가장 최근 스냅샷.
+  // football-data의 matchday는 다음 라운드가 열리면 경기 전에 미리 올라가서 기준으로 쓰지 않는다.
   let positionChange: number | null = null;
-  if (milan && matchday != null) {
+  if (milan) {
     const prev = must(await supabase.from("standings_snapshots").select("position")
       .eq("competition_code", "SA").eq("season", season).eq("team_fd_id", MILAN_FD_ID)
-      .lt("matchday", matchday).order("snapshot_date", { ascending: false }).limit(1), "이전 순위") as { position: number }[];
+      .lt("played", milan.played).order("snapshot_date", { ascending: false }).limit(1), "이전 순위") as { position: number }[];
     if (prev.length) positionChange = prev[0].position - milan.position;
   }
   return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
@@ -298,15 +302,23 @@ export async function getCurrentAbsences(): Promise<(Absence & { player: { id: n
 export async function getNews(limit = 30): Promise<NewsItem[]> {
   "use cache";
   cacheLife("minutes");
+  // 같은 소식으로 묶인 기사 중 대표 기사만 (수집기가 신뢰도·티어·시간 순으로 대표를 정함)
   const rows = must(await supabase.from("news_articles")
-    .select("id,title,url,published_at,summary_ko,credibility,topics,news_sources(name),news_article_players(players(id,name,name_ko))")
-    .not("summary_ko", "is", null)
-    .order("published_at", { ascending: false }).limit(limit), "뉴스") as unknown as (Omit<NewsItem, "source_name" | "players"> & {
+    .select("id,title,url,published_at,summary_ko,credibility,topics,cited_reporter,importance,story_key,news_sources(name),news_article_players(players(id,name,name_ko))")
+    .not("summary_ko", "is", null).eq("is_primary", true)
+    .order("published_at", { ascending: false }).limit(limit), "뉴스") as unknown as (Omit<NewsItem, "source_name" | "players" | "related"> & {
       news_sources: { name: string } | null; news_article_players: { players: NewsItem["players"][number] | null }[];
     })[];
+
+  const keys = [...new Set(rows.map((r) => r.story_key).filter((k): k is string => !!k))];
+  const others = keys.length ? must(await supabase.from("news_articles")
+    .select("story_key,url,news_sources(name)").in("story_key", keys).eq("is_primary", false).not("summary_ko", "is", null),
+    "묶인 기사") as unknown as { story_key: string; url: string; news_sources: { name: string } | null }[] : [];
+
   return rows.map(({ news_sources, news_article_players, ...n }) => ({
     ...n,
     source_name: news_sources?.name ?? "",
     players: news_article_players.map((x) => x.players).filter((p): p is NewsItem["players"][number] => !!p),
+    related: others.filter((o) => o.story_key === n.story_key).map((o) => ({ source_name: o.news_sources?.name ?? "", url: o.url })),
   }));
 }

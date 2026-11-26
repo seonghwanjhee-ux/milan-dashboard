@@ -2,6 +2,9 @@
 
 AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국어로 한 화면에 모은 **비영리 팬 대시보드**입니다. 구단과 무관합니다.
 
+- **사이트**: https://milan-dashboard-alpha.vercel.app (Vercel)
+- **저장소**: https://github.com/seonghwanjhee-ux/milan-dashboard
+
 > 작성 중인 문서입니다. 단계가 진행되면서 채워집니다.
 
 ## 진행 상황
@@ -14,8 +17,8 @@ AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국�
 | 3 | 수집기 | 진행 중 — Transfermarkt·football-data·유로파리그 보충 완료 ([상세](docs/03-collectors.md)) |
 | 4 | 화면 | 진행 중 — 1차 화면 완료 ([상세](docs/04-web.md)) |
 | 5 | Cloud Run Jobs·예약 실행 | |
-| 6 | 뉴스 RSS·요약 | |
-| 7 | Vercel 배포 | |
+| 6 | 뉴스 RSS·요약 | 완료 — Gemini 요약, 12분 예약 ([상세](docs/06-news.md)) |
+| 7 | Vercel 배포 | ✅ 완료 — main에 올리면 자동 배포 |
 
 ## 아키텍처
 
@@ -48,7 +51,8 @@ cron 표현식은 UTC 기준이고, 화면 표시는 모두 KST입니다.
 |---|---|---|---|---|
 | `milan-frequent` | Cloud Scheduler | 일정·결과·순위, Understat 복구 확인·수집 | `17 */6 * * *` | 매일 03:17 / 09:17 / 15:17 / 21:17 |
 | `milan-nightly` | Cloud Scheduler | Transfermarkt 스쿼드·부상·선수 기록 | `23 19 * * *` | 매일 04:23 |
-| `news-rss` | pg_cron | 뉴스 RSS 수집·요약 | `7-59/12 * * * *` | 12분마다 (매시 07분부터) |
+| `news-rss` | pg_cron → Edge Function | 뉴스 RSS 수집·Gemini 요약 | `7-59/12 * * * *` | 12분마다 (매시 07·19·31·43·55분, KST도 같은 분) |
+| `cleanup-job-runs` | pg_cron | 90일 지난 실행 기록 삭제 | `17 20 * * *` | 매일 05:17 |
 
 ## 폴더 구조
 
@@ -73,7 +77,7 @@ docs/           검증 결과, 설계 문서
 | `SUPABASE_URL` | 수집기 | Supabase 프로젝트 주소 |
 | `SUPABASE_SECRET_KEY` | 수집기 | 쓰기 권한 키 (프론트엔드에 넣지 않음) |
 | `ALERT_WEBHOOK_URL` | 수집기 | 수집 실패 알림 |
-| `GEMINI_API_KEY` | Edge Function | 뉴스 요약 |
+| `GEMINI_API_KEY` | Edge Function 비밀값 (대시보드 Edge Functions → Secrets) | 뉴스 요약 (Gemini 무료 등급) |
 | `NEXT_PUBLIC_SUPABASE_URL` | 프론트엔드 | Supabase 프로젝트 주소 |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 프론트엔드 | 읽기 전용 공개 키 |
 

@@ -70,7 +70,7 @@ export const CREDIBILITY: Record<string, { label: string; tone: "good" | "info" 
 };
 
 export const TOPIC: Record<string, string> = {
-  transfer: "이적", injury: "부상", match: "경기", interview: "인터뷰", other: "기타",
+  official: "공식 발표", transfer: "이적", injury: "부상", match: "경기", interview: "인터뷰", other: "기타",
 };
 
 export const SOURCE: Record<string, string> = {

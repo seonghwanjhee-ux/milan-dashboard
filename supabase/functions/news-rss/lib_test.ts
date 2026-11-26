@@ -1,0 +1,101 @@
+import { assertEquals } from "jsr:@std/assert@1.0.13";
+import {
+  betterThan, credibilityOf, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed, parseOfficialList,
+  reporterTier, sanitizeCurated, type Curated, type Reporter,
+} from "./lib.ts";
+
+const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
+<item><title>Milan, Di Marzio: talks for Endrick &amp; more</title><link>https://ex.com/a?utm_source=rss</link>
+<pubDate>Wed, 26 Nov 2026 12:05:00 +0000</pubDate><description><![CDATA[<p>According to <b>Di Marzio</b>, Milan...</p>]]></description></item>
+<item><title>Inter win again</title><link>https://ex.com/b/</link><pubDate>Wed, 26 Nov 2026 11:00:00 +0000</pubDate><description>Inter...</description></item>
+</channel></rss>`;
+
+const ATOM = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+<entry><title>MILAN: colpo Endrick?</title><link rel="alternate" href="https://www.youtube.com/watch?v=abc"/>
+<published>2026-11-26T01:27:27+00:00</published><media:group><media:description>Novità sul Milan</media:description></media:group></entry>
+</feed>`;
+
+const OFFICIAL = `<a href="/en/news/articles/awards">Awards</a>
+<a href="/en/news/articles/awards/2026-11-23/pulisic-is-the-mvp-from-ac-milan-vs-frosinone"><img src="x.jpg"/></a>
+<a href="/en/news/articles/awards/2026-11-23/pulisic-is-the-mvp-from-ac-milan-vs-frosinone"><h3>Pulisic is the MVP from AC Milan vs Frosinone</h3></a>
+<a href="/en/news/articles/first-team/2026-11-25/training-session">training</a>`;
+
+Deno.test("RSS: 제목·주소·날짜·소개 (HTML 제거)", () => {
+  const items = parseFeed(RSS);
+  assertEquals(items.length, 2);
+  assertEquals(items[0].title, "Milan, Di Marzio: talks for Endrick & more");
+  assertEquals(items[0].publishedAt, "2026-11-26T12:05:00.000Z");
+  assertEquals(items[0].description, "According to Di Marzio , Milan...");
+});
+
+Deno.test("Atom(유튜브): 링크·설명", () => {
+  const [v] = parseFeed(ATOM);
+  assertEquals(v.url, "https://www.youtube.com/watch?v=abc");
+  assertEquals(v.description, "Novità sul Milan");
+});
+
+Deno.test("공식 사이트 목록: 날짜 있는 기사만, 같은 주소는 긴 제목으로", () => {
+  const items = parseOfficialList(OFFICIAL);
+  assertEquals(items.map((i) => i.title), ["Pulisic is the MVP from AC Milan vs Frosinone", "Training session"]);
+  assertEquals(items[0].publishedAt, "2026-11-23T12:00:00.000Z");
+});
+
+Deno.test("밀란 언급 거르기", () => {
+  const [a, b] = parseFeed(RSS);
+  assertEquals(mentionsMilan(a), true);
+  assertEquals(mentionsMilan(b), false);
+});
+
+Deno.test("주소 정규화: 추적 파라미터·끝 슬래시 제거", () => {
+  assertEquals(normalizeUrl("https://ex.com/a?utm_source=rss&id=3#top"), "https://ex.com/a?id=3");
+  assertEquals(normalizeUrl("https://ex.com/b/"), "https://ex.com/b");
+});
+
+const REPORTERS: Reporter[] = [
+  { name: "Gianluca Di Marzio", tier: 1, aliases: ["Di Marzio"] },
+  { name: "Fabrizio Romano", tier: 2, aliases: ["Romano"] },
+  { name: "Nicolò Schira", tier: 3, aliases: ["Schira"] },
+];
+
+function cur(p: Partial<Curated>): Curated {
+  return { id: 0, is_milan: true, summary_ko: "a", topics: [], cited_reporter: null, is_official_announcement: false,
+    is_speculation: false, importance: 3, story_key: "k", ...p };
+}
+
+Deno.test("기자 찾기: 악센트·별칭", () => {
+  assertEquals(reporterTier("Nicolo Schira", REPORTERS)?.tier, 3);
+  assertEquals(reporterTier("according to Di Marzio (Sky)", REPORTERS)?.name, "Gianluca Di Marzio");
+  assertEquals(reporterTier("Corriere", REPORTERS), null);
+});
+
+Deno.test("신뢰도 규칙", () => {
+  assertEquals(credibilityOf({ tier: 0 }, cur({}), REPORTERS).credibility, "official");
+  assertEquals(credibilityOf({ tier: null }, cur({ is_official_announcement: true }), REPORTERS).credibility, "official");
+  assertEquals(credibilityOf({ tier: null }, cur({ cited_reporter: "Di Marzio", is_speculation: true }), REPORTERS).credibility, "reliable");
+  assertEquals(credibilityOf({ tier: null }, cur({ cited_reporter: "Schira" }), REPORTERS).credibility, "rumor");
+  assertEquals(credibilityOf({ tier: null }, cur({ is_speculation: true }), REPORTERS).credibility, "rumor");
+  assertEquals(credibilityOf({ tier: null }, cur({}), REPORTERS).credibility, "reliable");
+});
+
+Deno.test("대표 기사 고르기: 신뢰도 > 티어 > 먼저", () => {
+  const off = { credibility: "official" as const, tier: 0, published_at: "2026-11-26T10:00:00Z" };
+  const t1 = { credibility: "reliable" as const, tier: 1, published_at: "2026-11-26T08:00:00Z" };
+  const t2 = { credibility: "reliable" as const, tier: 2, published_at: "2026-11-26T07:00:00Z" };
+  assertEquals(betterThan(off, t1), true);
+  assertEquals(betterThan(t1, t2), true);
+  assertEquals(betterThan(t2, t1), false);
+});
+
+Deno.test("Gemini 응답 정리: 3줄·허용 주제·중요도 범위·키 형식", () => {
+  const c = sanitizeCurated(cur({ summary_ko: "1\n2\n3\n4", topics: ["transfer", "gossip"], importance: 9, story_key: "Transfer In: Endrick!" }));
+  assertEquals(c.summary_ko, "1\n2\n3");
+  assertEquals(c.topics, ["transfer"]);
+  assertEquals(c.importance, 5);
+  assertEquals(c.story_key, "transfer-in:-endrick-");
+});
+
+Deno.test("선수 태그: 전체 이름 또는 4글자 이상 성", () => {
+  const players = [{ id: 1, name: "Rafael Leão" }, { id: 2, name: "Luka Modrić" }, { id: 3, name: "Ian Su" }];
+  const item = { title: "Leao and Modric back", url: "", publishedAt: "", description: "su" };
+  assertEquals(mentionedPlayers(item, players), [1, 2]);
+});

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getMatches, getSeason, getStandings, MILAN_FD_ID, type Match } from "@/lib/data";
-import { kstDateTime } from "@/lib/format";
+import { kstDateTime, plainDate } from "@/lib/format";
 import { COMPETITION } from "@/lib/labels";
 import { roundLabel } from "@/components/dashboard/next-match";
 import { Badge, Card, Empty, ResultBadge } from "@/components/ui";
@@ -43,7 +43,7 @@ export default async function MatchesPage() {
           )}
         </Card>
 
-        <Card title="세리에A 순위" action={standings.matchday ? <span className="text-xs text-muted">{standings.matchday}라운드 기준</span> : null}>
+        <Card title="세리에A 순위" action={standings.snapshotDate ? <span className="text-xs text-muted">{plainDate(standings.snapshotDate, false)} 기준</span> : null}>
           {standings.table.length === 0 ? <Empty title="순위 데이터가 없습니다" /> : (
             <table className="tabular w-full text-sm">
               <thead><tr className="border-b border-line text-left text-xs text-muted">

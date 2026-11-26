@@ -1,0 +1,228 @@
+// 뉴스 수집의 순수 로직 (네트워크·DB 없음 → lib_test.ts로 테스트)
+import { XMLParser } from "npm:fast-xml-parser@5.11.2";
+
+export type Source = {
+  id: number; name: string; feed_url: string; kind: "rss" | "youtube" | "official_html";
+  tier: number | null; milan_filter: boolean; credibility: Credibility;
+};
+export type Credibility = "official" | "reliable" | "rumor";
+export type FeedItem = { title: string; url: string; publishedAt: string; description: string };
+export type Reporter = { name: string; tier: number; aliases: string[] };
+
+/** Gemini가 기사마다 돌려주는 값 */
+export type Curated = {
+  id: number;
+  is_milan: boolean;
+  summary_ko: string;
+  topics: string[];
+  cited_reporter: string | null;
+  is_official_announcement: boolean;
+  is_speculation: boolean;
+  importance: number;
+  story_key: string;
+};
+
+export const TOPICS = ["transfer", "injury", "match", "interview", "official", "other"] as const;
+const MILAN = /\bmilan\b|rossoneri|milanello|\bac\s?milan\b/i;
+
+// ---------------- 피드 파싱 ----------------
+
+const xml = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "@", textNodeName: "#text" });
+
+function asArray<T>(x: T | T[] | undefined): T[] {
+  return x == null ? [] : Array.isArray(x) ? x : [x];
+}
+
+function textOf(x: unknown): string {
+  if (x == null) return "";
+  if (typeof x === "string" || typeof x === "number") return String(x);
+  if (typeof x === "object" && "#text" in (x as Record<string, unknown>)) return String((x as Record<string, unknown>)["#text"]);
+  return "";
+}
+
+export function stripHtml(s: string): string {
+  return s.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+    .replace(/&#8217;|&#039;|&apos;/g, "'").replace(/&#8220;|&#8221;/g, '"').replace(/&#\d+;/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+
+function isoDate(s: string): string | null {
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** RSS 2.0 또는 Atom(유튜브 포함) */
+export function parseFeed(body: string): FeedItem[] {
+  const doc = xml.parse(body);
+  const out: FeedItem[] = [];
+  for (const it of asArray(doc?.rss?.channel?.item)) {
+    const publishedAt = isoDate(textOf(it.pubDate));
+    const url = textOf(it.link).trim();
+    if (!publishedAt || !url) continue;
+    out.push({ title: stripHtml(textOf(it.title)), url, publishedAt, description: stripHtml(textOf(it.description)) });
+  }
+  for (const e of asArray(doc?.feed?.entry)) {
+    const link = asArray(e.link).find((l: Record<string, string>) => !l["@rel"] || l["@rel"] === "alternate");
+    const publishedAt = isoDate(textOf(e.published) || textOf(e.updated));
+    const url = link?.["@href"] ?? "";
+    if (!publishedAt || !url) continue;
+    const desc = textOf(e["media:group"]?.["media:description"]) || textOf(e.summary);
+    out.push({ title: stripHtml(textOf(e.title)), url, publishedAt, description: stripHtml(desc) });
+  }
+  return out;
+}
+
+/** acmilan.com 최신 뉴스 목록. 기사 주소에 날짜가 있다: /en/news/articles/<분류>/<YYYY-MM-DD>/<slug> */
+export function parseOfficialList(html: string, base = "https://www.acmilan.com"): FeedItem[] {
+  // 같은 기사로 링크가 여러 개(이미지·제목) 걸리므로, 링크 글자가 있는 쪽을 제목으로 쓴다
+  const seen = new Map<string, FeedItem & { fromText: boolean }>();
+  const re = /<a[^>]+href="(\/en\/news\/articles\/[^"\/]+\/(\d{4}-\d{2}-\d{2})\/([^"#?]+))"[^>]*>([\s\S]*?)<\/a>/g;
+  for (const m of html.matchAll(re)) {
+    const [, path, day, slug, inner] = m;
+    const url = base + path;
+    const text = stripHtml(inner);
+    const fromText = text.length > 8;
+    const title = fromText ? text : slug.replace(/-/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+    const prev = seen.get(url);
+    if (!prev || (fromText && (!prev.fromText || title.length > prev.title.length))) {
+      seen.set(url, { title, url, publishedAt: `${day}T12:00:00.000Z`, description: "", fromText });
+    }
+  }
+  return [...seen.values()].map(({ fromText: _, ...item }) => item);
+}
+
+export function mentionsMilan(item: FeedItem): boolean {
+  return MILAN.test(`${item.title} ${item.description}`);
+}
+
+/** 추적용 파라미터·끝 슬래시를 지운 주소 */
+export function normalizeUrl(u: string): string {
+  try {
+    const url = new URL(u);
+    for (const k of [...url.searchParams.keys()]) {
+      if (/^(utm_|fbclid|gclid|ref$|amp$)/.test(k)) url.searchParams.delete(k);
+    }
+    url.hash = "";
+    return url.toString().replace(/\/$/, "");
+  } catch {
+    return u.trim();
+  }
+}
+
+export async function sha256(s: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------------- 신뢰도·묶기 ----------------
+
+function norm(s: string): string {
+  return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/** 기사에 인용된 이름을 기자 티어표에서 찾는다 */
+export function reporterTier(cited: string | null, reporters: Reporter[]): { name: string; tier: number } | null {
+  if (!cited) return null;
+  const c = ` ${norm(cited)} `;
+  for (const r of reporters) {
+    for (const alias of [r.name, ...r.aliases]) {
+      const a = norm(alias);
+      if (a && c.includes(` ${a} `)) return { name: r.name, tier: Number(r.tier) };
+    }
+  }
+  return null;
+}
+
+/**
+ * 신뢰도 규칙
+ *  1. 공식 소스(티어 0) 또는 구단 공식 발표를 다룬 기사 → 공식
+ *  2. 인용 기자가 티어표에 있으면 → 0~2티어 유력, 3티어 루머
+ *  3. 소스 티어가 정해져 있으면 그에 따름
+ *  4. 그 밖에는 추측성이면 루머, 아니면 유력 (경기 결과·인터뷰 인용 등)
+ */
+export function credibilityOf(source: Pick<Source, "tier">, c: Curated, reporters: Reporter[]): { credibility: Credibility; tier: number | null } {
+  if (source.tier === 0 || c.is_official_announcement) return { credibility: "official", tier: 0 };
+  const r = reporterTier(c.cited_reporter, reporters);
+  if (r) return { credibility: r.tier <= 2 ? "reliable" : "rumor", tier: r.tier };
+  if (source.tier != null) return { credibility: source.tier <= 2 ? "reliable" : "rumor", tier: source.tier };
+  return { credibility: c.is_speculation ? "rumor" : "reliable", tier: null };
+}
+
+const CRED_RANK: Record<Credibility, number> = { official: 0, reliable: 1, rumor: 2 };
+
+/** 같은 소식 중 어느 기사를 대표로 보여줄지: 신뢰도 → 티어 → 먼저 나온 기사 */
+export function betterThan(
+  a: { credibility: Credibility; tier: number | null; published_at: string },
+  b: { credibility: Credibility; tier: number | null; published_at: string },
+): boolean {
+  if (CRED_RANK[a.credibility] !== CRED_RANK[b.credibility]) return CRED_RANK[a.credibility] < CRED_RANK[b.credibility];
+  const ta = a.tier ?? 9, tb = b.tier ?? 9;
+  if (ta !== tb) return ta < tb;
+  return a.published_at < b.published_at;
+}
+
+export function sanitizeCurated(c: Curated): Curated {
+  const key = (c.story_key || "").toLowerCase().replace(/[^a-z0-9:_-]+/g, "-").replace(/-+/g, "-").slice(0, 80);
+  return {
+    ...c,
+    summary_ko: (c.summary_ko || "").trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3).join("\n"),
+    topics: [...new Set((c.topics || []).filter((t) => (TOPICS as readonly string[]).includes(t)))],
+    importance: Math.min(5, Math.max(1, Math.round(Number(c.importance) || 1))),
+    story_key: key || `item-${c.id}`,
+    cited_reporter: c.cited_reporter?.trim() || null,
+  };
+}
+
+/** 기사 제목·소개에 나온 1군 선수 (성 또는 전체 이름) */
+export function mentionedPlayers(item: FeedItem, players: { id: number; name: string }[]): number[] {
+  const text = ` ${norm(`${item.title} ${item.description}`)} `;
+  return players.filter((p) => {
+    const full = norm(p.name);
+    const last = full.split(" ").at(-1) ?? "";
+    return text.includes(` ${full} `) || (last.length >= 4 && text.includes(` ${last} `));
+  }).map((p) => p.id);
+}
+
+// ---------------- Gemini 요청 ----------------
+
+export const CURATION_SCHEMA = {
+  type: "array",
+  items: {
+    type: "object",
+    properties: {
+      id: { type: "integer" },
+      is_milan: { type: "boolean" },
+      summary_ko: { type: "string" },
+      topics: { type: "array", items: { type: "string", enum: [...TOPICS] } },
+      cited_reporter: { type: "string", nullable: true },
+      is_official_announcement: { type: "boolean" },
+      is_speculation: { type: "boolean" },
+      importance: { type: "integer" },
+      story_key: { type: "string" },
+    },
+    required: ["id", "is_milan", "summary_ko", "topics", "cited_reporter", "is_official_announcement", "is_speculation", "importance", "story_key"],
+  },
+};
+
+export function buildPrompt(items: { id: number; source: string; item: FeedItem }[], recentKeys: { key: string; title: string }[]): string {
+  const rules = `너는 한국 AC밀란 팬을 위한 뉴스 편집자다. 아래 기사들(제목과 소개글만 있음)을 각각 판단해 JSON 배열로만 답한다.
+
+필드 규칙:
+- is_milan: AC밀란 1군(남자팀)에 관한 기사면 true. 인테르(Inter Milan) 기사, 밀란이 스치듯 언급만 된 기사는 false.
+- summary_ko: 한국어 요약 1~3줄(줄바꿈으로 구분). 주어진 제목·소개글에 있는 사실만 쓰고 추측을 보태지 않는다. 원문 문장을 그대로 번역해 길게 옮기지 말고 핵심만. 문장 끝은 "~했다", "~이다" 같은 기사체로 통일한다("~습니다" 쓰지 않음). 선수·감독 이름은 한국에서 흔히 쓰는 표기(예: 레앙, 풀리시치, 메냥, 카디날레).
+- topics: transfer(이적·계약), injury(부상·징계), match(경기·라인업·결과), interview(인터뷰·발언), official(구단 공식 발표), other 중 해당하는 것.
+- cited_reporter: 기사가 정보의 원래 출처로 밝힌 기자·매체 이름(예: "Di Marzio", "Sky Sport", "Gazzetta", "Romano"). 기사를 쓴 기자 본인이나 기사를 실은 매체 이름은 넣지 않는다. 원래 출처가 없으면 null.
+- is_official_announcement: 구단 공식 발표·성명을 전하는 기사면 true.
+- is_speculation: 이적설·관심·협상 등 확정되지 않은 소식이면 true.
+- importance: 1~5. 5=공식 영입·방출·감독 교체·장기 부상, 4=확정에 가까운 유력 보도·주요 경기 결과, 3=일반 소식·라인업·인터뷰, 2=사소한 소식, 1=클릭 유도·의견 글.
+- story_key: "같은 내용"을 전하는 기사끼리만 묶기 위한 영문 소문자 키 "종류:대상". 같은 경기나 같은 선수를 다뤄도 내용 종류가 다르면 다른 키다.
+  종류: transfer(특정 선수 이적설·협상), contract(재계약), injury(특정 선수 부상·복귀), lineup(예상·발표 라인업), preview(경기 전망·분석), result(경기 결과·평점), interview(특정 인물 발언, 대상=인물), club(구단 운영·재정·감독 거취), other.
+  예: "transfer:endrick", "injury:modric", "lineup:olympiacos-milan", "preview:olympiacos-milan", "result:olympiacos-milan", "interview:jashari", "club:cardinale-budget".
+  아래 최근 키 중 "같은 내용"이 있을 때만 그 키를 그대로 쓴다. 애매하면 새 키를 만든다.`;
+  const recent = recentKeys.length
+    ? recentKeys.map((r) => `- ${r.key} : ${r.title}`).join("\n")
+    : "(없음)";
+  const list = items.map(({ id, source, item }) =>
+    `[id=${id}] (${source})\n제목: ${item.title}\n소개: ${item.description.slice(0, 1200) || "(없음)"}`).join("\n\n");
+  return `${rules}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
+}
