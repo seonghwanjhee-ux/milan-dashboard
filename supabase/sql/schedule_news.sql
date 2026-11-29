@@ -3,16 +3,24 @@
 -- 여러 번 실행해도 된다: 비밀값이 이미 있으면 값을 갱신하고, 예약은 같은 이름으로 덮어쓴다.
 -- 공식 가이드: https://supabase.com/docs/guides/functions/schedule-functions
 --
--- 아래 두 자리표시를 바꾼 뒤 전체를 실행:
---   <프로젝트 주소> : Project Settings → Data API 의 Project URL (https://....supabase.co)
+-- 아래 두 자리표시를 꺾쇠(< >)까지 통째로 바꾼 뒤 전체를 실행:
+--   <프로젝트 주소> : Project Settings → Data API 의 Project URL (https://....supabase.co, 끝에 / 없이)
 --   <secret key>    : Project Settings → API Keys 의 sb_secret_... 키
+-- (꺾쇠나 공백이 남아 있어도 아래에서 떼어 내지만, 처음부터 빼는 게 안전하다)
 
 -- 1) Vault에 프로젝트 주소와 secret key 저장 (있으면 갱신)
 do $$
 declare
-  v_url text := '<프로젝트 주소>';
-  v_key text := '<secret key>';
+  v_url text := rtrim(btrim('<프로젝트 주소>', '<> '), '/');
+  v_key text := btrim('<secret key>', '<> ');
 begin
+  if v_url not like 'https://%.supabase.co' then
+    raise exception '프로젝트 주소 형식이 아닙니다: %', left(v_url, 40);
+  end if;
+  if v_key not like 'sb_secret_%' and v_key not like 'eyJ%' then
+    raise exception 'secret key 형식이 아닙니다 (sb_secret_ 로 시작해야 함)';
+  end if;
+
   if exists (select 1 from vault.secrets where name = 'project_url') then
     perform vault.update_secret((select id from vault.secrets where name = 'project_url'), v_url);
   else
