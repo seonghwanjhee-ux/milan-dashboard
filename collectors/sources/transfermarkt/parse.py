@@ -391,3 +391,42 @@ def parse_transfers(data: dict) -> list[dict]:
             "market_value_eur": parse_money(t.get("marketValue")),
         })
     return out
+
+
+_POS_RE = re.compile(r"top:\s*([\d.]+)%;\s*left:\s*([\d.]+)%")
+_FORMATION_RE = re.compile(r"Starting Line-up:\s*(.+)")
+
+
+def parse_lineup(html: str, club_id: str = "5") -> dict | None:
+    """경기 페이지(spielbericht/index) → 그 팀 선발 포메이션과 선수 위치.
+
+    TM 경기장 그림은 선수 칸의 왼쪽 위 모서리를 %로 준다(공격 방향이 위, 골키퍼가 아래).
+    칸 가운데를 쓰려고 x는 +10, y는 +5 한다. 라인업이 아직 없으면 None.
+    """
+    soup = _soup(html)
+    # 팀별 칸: 홈팀 칸에만 aufstellung-box 클래스가 붙어서, 경기장 그림이 든 large-6 칸으로 찾는다
+    boxes = [d for d in soup.select("div.large-6") if d.select_one(".formation-player-container")]
+    for box in boxes:
+        team = box.select_one("a[href*='/startseite/verein/']")
+        if not team or f"/verein/{club_id}/" not in (team.get("href") or "") + "/":
+            continue
+        label = box.find(string=_FORMATION_RE)
+        formation = _FORMATION_RE.search(label).group(1).strip() if label else None
+        players = []
+        for c in box.select(".formation-player-container"):
+            m = _POS_RE.search(c.get("style") or "")
+            link = c.select_one(".formation-number-name a")
+            if not m or not link:
+                continue
+            shirt = c.select_one(".tm-shirt-number")
+            num = shirt.get_text(strip=True) if shirt else ""
+            players.append({
+                "tm_id": _tm_id(c.select_one(".formation-number-name")),
+                "name": link.get_text(strip=True),
+                "shirt": int(num) if num.isdigit() else None,
+                "x": round(min(100.0, float(m.group(2)) + 10), 1),
+                "y": round(min(100.0, float(m.group(1)) + 5), 1),
+                "captain": c.select_one(".kapitaenicon-formation") is not None,
+            })
+        return {"formation": formation, "players": players} if len(players) >= 7 else None
+    return None

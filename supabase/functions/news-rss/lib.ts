@@ -21,6 +21,8 @@ export type Curated = {
   is_speculation: boolean;
   importance: number;
   story_key: string;
+  /** 기사에 밀란 선발 11명(예상·발표)이 다 나올 때만 */
+  lineup?: { formation: string; players: string[] } | null;
 };
 
 export const TOPICS = ["transfer", "injury", "match", "interview", "official", "other"] as const;
@@ -202,15 +204,66 @@ export function betterThan(
   return a.published_at < b.published_at;
 }
 
+/**
+ * 요약을 문장 단위 줄로. 모델이 줄바꿈 없이 한 줄로 붙여 보내는 때가 있어서
+ * 그럴 땐 "~다." 문장 끝에서 나눈다. 연속 공백도 하나로 줄인다.
+ */
+export function summaryLines(text: string): string[] {
+  const lines = text.trim().split("\n").map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  if (lines.length !== 1) return lines;
+  return lines[0].split(/(?<=[다요]\.)\s+/).map((l) => l.trim()).filter(Boolean);
+}
+
+// ---------------- 예상 라인업 ----------------
+
+/** "3-5-2 flat" → [3, 5, 2]. 골키퍼 빼고 10명이 아니면 null */
+export function formationLines(formation: string): number[] | null {
+  const nums = (formation.match(/\d+/g) ?? []).map(Number).filter((n) => n > 0 && n <= 6);
+  return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === 10 ? nums : null;
+}
+
+export type Slot = { name: string; x: number; y: number };
+
+/**
+ * 포메이션과 11명(골키퍼부터, 줄 안에서는 오른쪽→왼쪽) → 경기장 좌표(%).
+ * y 0 = 상대 골문 쪽, 100 = 우리 골문 쪽. x 0 = 왼쪽, 100 = 오른쪽 (공격 방향을 위로 놓고 볼 때).
+ */
+export function lineupSlots(formation: string, names: string[]): Slot[] | null {
+  const lines = formationLines(formation);
+  if (!lines || names.length !== 11) return null;
+  const slots: Slot[] = [{ name: names[0], x: 50, y: 88 }];
+  let i = 1;
+  lines.forEach((count, li) => {
+    const y = lines.length === 1 ? 40 : Math.round(70 - (li * 56) / (lines.length - 1));
+    for (let j = 0; j < count; j++) {
+      slots.push({ name: names[i++], x: Math.round(100 - ((j + 1) * 100) / (count + 1)), y });
+    }
+  });
+  return slots;
+}
+
+/** 기사 속 이름(보통 성) → 1군 선수 ID. 성·전체 이름·이름 끝부분이 맞으면 */
+export function matchSquadName(name: string, players: { id: number; name: string }[]): number | null {
+  const n = norm(name);
+  if (!n) return null;
+  const hit = players.find((p) => norm(p.name) === n)
+    ?? players.find((p) => norm(p.name).endsWith(` ${n}`))
+    ?? players.find((p) => n.length >= 4 && norm(p.name).split(" ").includes(n));
+  return hit?.id ?? null;
+}
+
 export function sanitizeCurated(c: Curated): Curated {
   const key = (c.story_key || "").toLowerCase().replace(/[^a-z0-9:_-]+/g, "-").replace(/-+/g, "-").slice(0, 80);
   return {
     ...c,
-    summary_ko: (c.summary_ko || "").trim().split("\n").map((l) => l.trim()).filter(Boolean).slice(0, 3).join("\n"),
+    summary_ko: summaryLines(c.summary_ko || "").slice(0, 3).join("\n"),
     topics: [...new Set((c.topics || []).filter((t) => (TOPICS as readonly string[]).includes(t)))],
     importance: Math.min(5, Math.max(1, Math.round(Number(c.importance) || 1))),
     story_key: key || `item-${c.id}`,
     cited_reporter: c.cited_reporter?.trim() || null,
+    lineup: c.lineup && formationLines(c.lineup.formation ?? "") && (c.lineup.players ?? []).filter(Boolean).length === 11
+      ? { formation: (c.lineup.formation.match(/\d+(-\d+)+/) ?? [c.lineup.formation])[0], players: c.lineup.players.map((p) => p.trim()) }
+      : null,
   };
 }
 
@@ -240,9 +293,28 @@ export const CURATION_SCHEMA = {
       is_speculation: { type: "boolean" },
       importance: { type: "integer" },
       story_key: { type: "string" },
+      lineup: {
+        type: "object", nullable: true,
+        properties: { formation: { type: "string" }, players: { type: "array", items: { type: "string" } } },
+        required: ["formation", "players"],
+      },
     },
     required: ["id", "is_milan", "summary_ko", "topics", "cited_reporter", "is_official_announcement", "is_speculation", "importance", "story_key"],
   },
+};
+
+/**
+ * 한국어 이름 표기 (한국 중계·커뮤니티에서 흔히 쓰는 것). 모델이 처음 보는 이름을 소리 나는 대로
+ * 잘못 옮기는 일(Musah → "무사발", Camarda → "카르마르다")을 막는다. 1군이 바뀌면 여기에 더한다.
+ */
+export const NAME_KO: Record<string, string> = {
+  Amorim: "아모림", Maignan: "메냥", Terracciano: "테라치아노", Torriani: "토리아니",
+  "Estupiñán": "에스투피냔", "De Winter": "더 빈터", Tomori: "토모리", "Pavlović": "파블로비치",
+  Bartesaghi: "바르테사기", Gila: "길라", Vladimirov: "블라디미로프", Gabbia: "가비아", Diawara: "디아와라",
+  Jashari: "자샤리", "Modrić": "모드리치", Rabiot: "라비오", Musah: "무사", "Loftus-Cheek": "로프터스치크",
+  Bondo: "본도", Saelemaekers: "살레마커스", Pulisic: "풀리시치", Chukwueze: "추쿠에제",
+  Hutchinson: "허친슨", Ramos: "곤살루 하무스", Moreira: "모레이라", Camarda: "카마르다",
+  Comotto: "코모토", "Alphadjo Cisse": "알파조 시세", Cisse: "시세", "Leão": "레앙", Cardinale: "카디날레", Furlani: "푸를라니", Tare: "타레",
 };
 
 export function buildPrompt(items: { id: number; source: string; item: FeedItem }[], recentKeys: { key: string; title: string }[]): string {
@@ -258,7 +330,10 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   금액은 정확히 옮긴다: m = 백만, bn = 10억. 예) €70m → 7,000만 유로, €1.5m → 150만 유로, €40m → 4,000만 유로, €1.2bn → 12억 유로, 70 milioni → 7,000만 유로. 단위가 헷갈리면 원문 표기(€70m)를 그대로 쓴다.
   금지: 제목을 그대로 되풀이하는 문장, "경기를 치른다"·"관심을 보이고 있다"처럼 내용 없는 일반론, 기사에 없는 추측, 원문 문장을 길게 그대로 옮기기(직접 인용은 짧게).
   본문이 거의 없어 정보가 정말 부족하면 아는 만큼만 1~2줄로 쓰고 importance를 낮춘다.
-  문장 끝은 "~했다", "~이다" 같은 기사체로 통일한다("~습니다" 쓰지 않음). 선수·감독 이름은 한국에서 흔히 쓰는 표기(예: 레앙, 풀리시치, 메냥, 카디날레, 아모림).
+  문장 끝은 "~했다", "~이다" 같은 기사체로 통일한다("~습니다" 쓰지 않음).
+  구단은 "AC밀란"으로 쓴다("에이시 밀란" 쓰지 않음). 매체 이름은 원문 철자 그대로 쓴다(예: Gazzetta dello Sport, Corriere dello Sport). 한 단어 안에 한글과 영문을 섞지 않는다.
+  이름: 아래 "이름 표기"에 있는 사람은 반드시 그 표기를 쓴다. 없는 사람은 한국에서 흔히 쓰는 표기로 쓰고, 확실하지 않으면 원문 철자 그대로 둔다.
+  뜻이 있는 영어·이탈리아어 단어는 소리 나는 대로 옮기지 말고 뜻을 번역한다. 예) five changes → 선발 5자리 변경, turnover → 로테이션, back three → 스리백, clean sheet → 무실점. 뜻을 모르는 단어는 문장에 넣지 않는다.
 - topics: transfer(이적·계약), injury(부상·징계), match(경기·라인업·결과), interview(인터뷰·발언), official(구단 공식 발표), other 중 해당하는 것.
 - cited_reporter: 기사가 정보의 원래 출처로 밝힌 기자·매체 이름(예: "Di Marzio", "Sky Sport", "Gazzetta", "Romano"). 기사를 쓴 기자 본인이나 기사를 실은 매체 이름은 넣지 않는다. 원래 출처가 없으면 null.
 - is_official_announcement: 구단 공식 발표·성명을 전하는 기사면 true.
@@ -267,11 +342,15 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
 - story_key: "같은 내용"을 전하는 기사끼리만 묶기 위한 영문 소문자 키 "종류:대상". 같은 경기나 같은 선수를 다뤄도 내용 종류가 다르면 다른 키다.
   종류: transfer(특정 선수 이적설·협상), contract(재계약), injury(특정 선수 부상·복귀), lineup(예상·발표 라인업), preview(경기 전망·분석), result(경기 결과·평점), interview(특정 인물 발언, 대상=인물), club(구단 운영·재정·감독 거취), other.
   예: "transfer:endrick", "injury:modric", "lineup:olympiacos-milan", "preview:olympiacos-milan", "result:olympiacos-milan", "interview:jashari", "club:cardinale-budget".
-  아래 최근 키 중 "같은 내용"이 있을 때만 그 키를 그대로 쓴다. 애매하면 새 키를 만든다.`;
+  아래 최근 키 중 "같은 내용"이 있을 때만 그 키를 그대로 쓴다. 애매하면 새 키를 만든다.
+- lineup: 기사에 AC밀란의 예상 선발(또는 발표된 선발) 11명이 모두 나올 때만 채우고, 아니면 null. 상대 팀 라인업은 넣지 않는다.
+  formation: "4-2-3-1"처럼 숫자와 하이픈. 기사에 포메이션이 없으면 선수 배치로 판단한다.
+  players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.`;
   const recent = recentKeys.length
     ? recentKeys.map((r) => `- ${r.key} : ${r.title}`).join("\n")
     : "(없음)";
   const list = items.map(({ id, source, item }) =>
     `[id=${id}] (${source})\n제목: ${item.title}\n본문: ${(item.body || item.description).slice(0, 3500) || "(없음)"}`).join("\n\n");
-  return `${rules}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
+  const names = Object.entries(NAME_KO).map(([en, ko]) => `${en}=${ko}`).join(", ");
+  return `${rules}\n\n이름 표기: ${names}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
 }

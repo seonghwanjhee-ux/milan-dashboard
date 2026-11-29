@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import { getMatches, getSeason, getStandings, MILAN_FD_ID, type Match } from "@/lib/data";
+import { getLineups, getMatches, getSeason, getStandings, getTeams, MILAN_FD_ID, type Lineup, type Match, type Team } from "@/lib/data";
+import { TeamCrest } from "@/components/brand";
 import { kstDateTime, plainDate } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
+import { shortFormation } from "@/components/home/formazione";
+import { LineupSource, Pitch } from "@/components/lineup/pitch";
 import { Badge, Card, Container, Empty, ResultBadge, SectionLabel } from "@/components/ui";
 
 export const metadata: Metadata = { title: "경기 데이터" };
@@ -10,7 +13,10 @@ const monthFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year
 
 export default async function MatchesPage() {
   const season = await getSeason();
-  const [matches, standings] = await Promise.all([getMatches(season), getStandings(season)]);
+  const [matches, standings, lineups, teams] = await Promise.all([getMatches(season), getStandings(season), getLineups(season), getTeams()]);
+  // 끝난 경기는 실제 선발, 아직 안 한 경기는 예상 선발
+  const lineupOf = (m: Match) =>
+    lineups.find((l) => l.match_id === m.id && l.kind === "actual") ?? lineups.find((l) => l.match_id === m.id && l.kind === "predicted");
 
   const months = new Map<string, Match[]>();
   for (const m of matches) {
@@ -33,7 +39,7 @@ export default async function MatchesPage() {
                 <section key={month}>
                   <h3 className="mb-2 font-label text-[15px] font-semibold text-muted">{month}</h3>
                   <ul className="divide-y divide-line rounded-lg border border-line">
-                    {list.map((m) => <MatchRow key={m.id} m={m} />)}
+                    {list.map((m) => <MatchRow key={m.id} m={m} lineup={lineupOf(m)} crest={m.opponent_fd_id ? teams[m.opponent_fd_id] : null} />)}
                   </ul>
                 </section>
               ))}
@@ -54,7 +60,7 @@ export default async function MatchesPage() {
                   return (
                     <tr key={r.team_fd_id} className={`border-b border-line last:border-0 ${milan ? "bg-red-soft font-bold" : ""}`}>
                       <td className="py-1.5 pr-2 text-muted">{r.position}</td>
-                      <td className="py-1.5">{r.team_name}</td>
+                      <td className="py-1.5"><span className="flex items-center gap-2"><TeamCrest team={teams[r.team_fd_id]} size={18} />{r.team_name}</span></td>
                       <td className="py-1.5 text-right">{r.played}</td>
                       <td className="py-1.5 text-right">{r.goals_for - r.goals_against > 0 ? "+" : ""}{r.goals_for - r.goals_against}</td>
                       <td className="py-1.5 text-right font-semibold">{r.points}</td>
@@ -70,10 +76,11 @@ export default async function MatchesPage() {
   );
 }
 
-function MatchRow({ m }: { m: Match }) {
+function MatchRow({ m, lineup, crest }: { m: Match; lineup?: Lineup; crest: Team | null }) {
   const finished = m.result != null;
   return (
-    <li className="flex items-center gap-3 px-3 py-2.5 text-sm">
+    <li className="px-3 py-2.5 text-sm">
+      <div className="flex items-center gap-3">
       <div className="w-24 shrink-0 sm:w-28">
         <Badge tone={m.competition_code === "SA" ? "neutral" : "dark"}>{COMPETITION[m.competition_code] ?? m.competition_name}</Badge>
         <p className="mt-1 truncate text-xs text-muted">{roundLabel(m)}</p>
@@ -81,7 +88,7 @@ function MatchRow({ m }: { m: Match }) {
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <span className={`mr-1.5 text-xs ${m.is_home ? "text-info" : "text-muted"}`}>{m.is_home ? "홈" : "원정"}</span>
-          {m.opponent_name}
+          <span className="inline-flex items-center gap-1.5 align-middle"><TeamCrest team={crest} size={20} />{m.opponent_name}</span>
         </p>
         <p className="tabular text-xs text-muted">{kstDateTime(m.kickoff_at, m.kickoff_time_tbd)}</p>
       </div>
@@ -93,6 +100,19 @@ function MatchRow({ m }: { m: Match }) {
           </>
         ) : m.status === "POSTPONED" ? <Badge tone="warn">연기</Badge> : <span className="text-xs text-muted">예정</span>}
       </div>
+      </div>
+      {lineup && (
+        <details className="group mt-2">
+          <summary className="cursor-pointer list-none font-label text-[15px] font-semibold text-muted hover:text-ink">
+            <span className="inline-block transition-transform group-open:rotate-90">▸</span>
+            {" "}{lineup.kind === "predicted" ? "예상 라인업" : "선발 라인업"} · {shortFormation(lineup.formation)}
+          </summary>
+          <div className="mt-3 flex flex-col gap-2 pb-1">
+            <Pitch lineup={lineup} className="max-w-[320px]" />
+            <div className="mx-auto max-w-[320px]"><LineupSource lineup={lineup} /></div>
+          </div>
+        </details>
+      )}
     </li>
   );
 }

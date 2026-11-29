@@ -10,7 +10,8 @@ import { yellowWarnings } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { MatchLog } from "@/components/charts/match-log";
-import { CrestSlot } from "@/components/brand";
+import Image from "next/image";
+import { CrestSlot, PhotoCredit } from "@/components/brand";
 import { Badge, Card, Container, Empty, Stamp } from "@/components/ui";
 
 export async function generateStaticParams() {
@@ -58,6 +59,11 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
           style={{ background: "repeating-linear-gradient(90deg, var(--black) 0 48px, transparent 48px 96px)", clipPath: "polygon(18% 0, 100% 0, 100% 100%, 0 100%)", opacity: 0.85 }} />
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 22% 40%, rgba(255,255,255,0.18), rgba(255,255,255,0) 55%)" }} />
         <div className="relative flex flex-wrap items-end gap-x-6 gap-y-4 p-6 sm:p-8">
+          {p.photo && (
+            <div className="relative h-[150px] w-[120px] shrink-0 -rotate-2 overflow-hidden rounded-md border-4 border-cream bg-black shadow-lg sm:h-[180px] sm:w-[144px]">
+              <Image src={p.photo.url} alt={`${p.name_ko ?? p.name} 사진`} fill priority sizes="144px" className="object-cover object-top" />
+            </div>
+          )}
           <span className="font-display text-[clamp(72px,12vw,128px)] leading-[0.85]">{p.shirt_number ?? "–"}</span>
           <div className="min-w-0 flex-[1_1_260px]">
             <p className="font-label text-lg font-semibold text-white/80">
@@ -78,6 +84,7 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
           </div>
         </div>
       </section>
+      {p.photo && <PhotoCredit photo={p.photo} className="-mt-3 text-xs text-muted" />}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_1.4fr]">
         <Card title="기본 정보">

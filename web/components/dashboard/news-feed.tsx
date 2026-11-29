@@ -21,7 +21,9 @@ function stampOf(n: NewsItem): { text: string; color: "green" | "ink" | "red"; t
 
 /** 요약 첫 줄은 제목, 나머지는 본문 */
 function split(summary: string | null, fallback: string): { head: string; body: string } {
-  const lines = (summary ?? "").split("\n").map((l) => l.replace(/^[-•·\s]+/, "").trim()).filter(Boolean);
+  let lines = (summary ?? "").split("\n").map((l) => l.replace(/^[-•·\s]+/, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  // 예전 요약 중 줄바꿈 없이 한 줄로 저장된 것은 "~다." 문장 끝에서 나눈다
+  if (lines.length === 1) lines = lines[0].split(/(?<=[다요]\.)\s+/);
   if (lines.length === 0) return { head: fallback, body: "" };
   return { head: lines[0], body: lines.slice(1).join(" ") };
 }

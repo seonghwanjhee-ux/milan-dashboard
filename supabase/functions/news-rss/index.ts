@@ -36,12 +36,13 @@ Deno.serve(async (req) => {
     if (!gemini) throw new Error("GEMINI_API_KEY 비밀값이 없습니다");
     const params = new URL(req.url).searchParams;
     const r = params.get("resummarize") === "1"
-      ? await resummarize(db, gemini)                       // 요약 방식을 바꾼 뒤 저장된 기사 다시 요약
+      // 요약 방식을 바꾼 뒤 저장된 기사 다시 요약 (기본 72시간, ?hours=로 최대 2주)
+      ? await resummarize(db, gemini, Math.min(336, Math.max(1, Number(params.get("hours")) || 72)))
       : await runNews(db, gemini, { force: params.get("force") === "1" });
     status = r.status;
     items = r.inserted;
     details = { mode: params.get("resummarize") === "1" ? "resummarize" : "collect", fetched: r.fetched,
-      candidates: r.candidates, bodies: r.bodies ?? 0, inserted: r.inserted, shown: r.shown, grouped: r.grouped };
+      candidates: r.candidates, bodies: r.bodies ?? 0, inserted: r.inserted, shown: r.shown, grouped: r.grouped, lineups: r.lineups ?? 0 };
     error = r.errors.length ? r.errors.join(" | ").slice(0, 2000) : null;
   } catch (e) {
     error = (e as Error).message.slice(0, 2000);

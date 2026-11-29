@@ -37,8 +37,9 @@ export function Footer() {
         <p>비영리 팬 프로젝트 · AC Milan과 무관한 비공식 사이트</p>
         <p className="mt-1">
           데이터 출처: football-data.org (경기·순위), Transfermarkt (선수·시장가치·계약·부상·유로파리그 일정),
-          Understat (xG, 복구 대기 중), 각 뉴스 매체 (원문 링크). 연봉은 공개 보도 기반 추정치 · 모든 시각은 KST
+          Understat (xG, 복구 대기 중), 각 뉴스 매체 (원문 링크), Wikimedia Commons (선수 사진). 연봉은 공개 보도 기반 추정치 · 모든 시각은 KST
         </p>
+        <p className="mt-1"><Link href="/credits" className="underline-offset-2 hover:text-ink hover:underline">사진 출처·라이선스</Link></p>
         <p className="mt-2">
           {hasForm ? (
             <a href={SITE.feedbackFormUrl} target="_blank" rel="noreferrer" className="font-medium text-red-ink hover:underline">의견 보내기</a>

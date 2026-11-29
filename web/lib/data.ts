@@ -37,6 +37,7 @@ export type Match = {
   status: string;
   is_home: boolean;
   opponent_name: string;
+  opponent_fd_id: number | null;
   milan_goals: number | null;
   opponent_goals: number | null;
   result: "W" | "D" | "L" | null;
@@ -65,6 +66,24 @@ export function sumStats(list: SeasonStats[]): SeasonStats | null {
   return Object.fromEntries(STAT_KEYS.map((k) => [k, list.reduce((s, x) => s + (x[k] ?? 0), 0)])) as SeasonStats;
 }
 
+/** 선수 사진 (Wikimedia Commons, 라이선스·작가 함께 표시) */
+export type Photo = { url: string; author: string | null; license: string; license_url: string | null; original_url: string };
+type PhotoRow = { storage_path: string; author: string | null; license: string; license_url: string | null; original_url: string } | null;
+const PHOTO_SELECT = "player_images(storage_path,author,license,license_url,original_url)";
+
+/** Storage 공개 버킷 주소 */
+export function publicImageUrl(bucket: string, path: string): string {
+  return `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
+}
+
+// 선수당 사진은 하나(player_id가 기본키)라 객체로 오지만, 배열로 와도 첫 장을 쓴다
+function toPhoto(value: PhotoRow | NonNullable<PhotoRow>[]): Photo | null {
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row) return null;
+  const { storage_path, ...rest } = row;
+  return { url: publicImageUrl("player-photos", storage_path), ...rest };
+}
+
 export type SquadPlayer = {
   id: number;
   name: string;
@@ -84,6 +103,7 @@ export type SquadPlayer = {
   xg: { xg: number | null; xa: number | null } | null;
   absence: Pick<Absence, "kind" | "reason" | "until_on"> | null;
   market_value_eur: number | null;
+  photo: Photo | null;
 };
 
 export type StandingRow = {
@@ -127,7 +147,7 @@ export async function getLastUpdated(): Promise<{ source: string; finishedAt: st
 }
 
 const MATCH_COLUMNS =
-  "id,competition_code,competition_name,matchday,stage,kickoff_at,kickoff_time_tbd,status,is_home,opponent_name,milan_goals,opponent_goals,result,xg_for,xg_against";
+  "id,competition_code,competition_name,matchday,stage,kickoff_at,kickoff_time_tbd,status,is_home,opponent_name,opponent_fd_id,milan_goals,opponent_goals,result,xg_for,xg_against";
 
 export async function getMatches(season: number): Promise<Match[]> {
   "use cache";
@@ -213,7 +233,8 @@ export async function getStandings(season: number): Promise<Standings> {
   return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
 }
 
-type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur" | "age"> & {
+type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur" | "age" | "photo"> & {
+  player_images: PhotoRow;
   player_season_stats: (SeasonStats & { competition_code: string })[];
   player_season_xg: NonNullable<SquadPlayer["xg"]>[];
   absences: NonNullable<SquadPlayer["absence"]>[];
@@ -228,17 +249,18 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
       player_season_stats(competition_code,appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards),
       player_season_xg(xg,xa),
       absences(kind,reason,until_on),
-      market_values(value_eur)`)
+      market_values(value_eur),
+      ${PHOTO_SELECT}`)
     .eq("in_squad", true)
     .eq("player_season_stats.season", season)
     .eq("player_season_xg.season", season).eq("player_season_xg.competition_code", "SA")
     .eq("absences.is_current", true)
     .order("valued_on", { referencedTable: "market_values", ascending: false })
     .limit(1, { referencedTable: "market_values" })
-    .order("shirt_number", { ascending: true, nullsFirst: false }), "스쿼드") as SquadRow[];
+    .order("shirt_number", { ascending: true, nullsFirst: false }), "스쿼드") as unknown as SquadRow[];
 
   const now = new Date();
-  return rows.map(({ player_season_stats, player_season_xg, absences, market_values, ...p }) => ({
+  return rows.map(({ player_season_stats, player_season_xg, absences, market_values, player_images, ...p }) => ({
     ...p,
     age: ageOn(p.birth_date, now),
     statsByComp: Object.fromEntries(player_season_stats.map(({ competition_code, ...s }) => [competition_code, s])),
@@ -247,6 +269,7 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
     // 부상과 징계가 겹치면 복귀가 더 늦은 쪽
     absence: absences.sort((a, b) => (b.until_on ?? "9999").localeCompare(a.until_on ?? "9999"))[0] ?? null,
     market_value_eur: market_values[0]?.value_eur ?? null,
+    photo: toPhoto(player_images),
   }));
 }
 
@@ -285,6 +308,7 @@ export type PlayerDetail = {
   salaries: { season: number; gross_annual_eur: number | null; net_annual_eur: number | null; source_name: string; source_url: string | null; note: string | null }[];
   player_match_stats: PlayerMatchRow[];
   player_source_ids: { source: string; source_player_id: string }[];
+  photo: Photo | null;
 };
 
 export async function getPlayer(id: number): Promise<PlayerDetail | null> {
@@ -300,7 +324,8 @@ export async function getPlayer(id: number): Promise<PlayerDetail | null> {
       salaries(season,gross_annual_eur,net_annual_eur,source_name,source_url,note),
       player_match_stats(match_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,
         match:matches(kickoff_at,season,competition_code,matchday,stage,is_home,opponent_name,milan_goals,opponent_goals,result)),
-      player_source_ids(source,source_player_id)`)
+      player_source_ids(source,source_player_id),
+      ${PHOTO_SELECT}`)
     .eq("id", id)
     .order("valued_on", { referencedTable: "market_values", ascending: true })
     .order("started_on", { referencedTable: "absences", ascending: false })
@@ -308,7 +333,10 @@ export async function getPlayer(id: number): Promise<PlayerDetail | null> {
     .order("season", { referencedTable: "salaries", ascending: false })
     .maybeSingle();
   // 경기 연결(match)은 기록 1줄에 경기 1개라 객체로 온다 (타입 추론은 배열로 봄)
-  return must(res, "선수") as unknown as PlayerDetail | null;
+  const row = must(res, "선수") as unknown as (Omit<PlayerDetail, "photo"> & { player_images: PhotoRow }) | null;
+  if (!row) return null;
+  const { player_images, ...rest } = row;
+  return { ...rest, photo: toPhoto(player_images) };
 }
 
 export async function getCurrentAbsences(): Promise<(Absence & { player: { id: number; name: string; name_ko: string | null; position_group: string | null } })[]> {
@@ -342,4 +370,73 @@ export async function getNews(limit = 30): Promise<NewsItem[]> {
     players: news_article_players.map((x) => x.players).filter((p): p is NewsItem["players"][number] => !!p),
     related: others.filter((o) => o.story_key === n.story_key).map((o) => ({ source_name: o.news_sources?.name ?? "", url: o.url })),
   }));
+}
+
+export type Credit = { kind: "선수 사진" | "배경"; subject: string; href: string | null; file_title: string; original_url: string;
+  author: string | null; license: string; license_url: string | null };
+
+/** /credits: 사이트에 쓰인 사진의 작가·라이선스·원본 */
+export async function getCredits(): Promise<Credit[]> {
+  "use cache";
+  cacheLife("hours");
+  const [photos, backgrounds] = await Promise.all([
+    supabase.from("player_images").select("player_id,file_title,original_url,author,license,license_url,players(name,name_ko)").order("player_id"),
+    supabase.from("backgrounds").select("slug,file_title,original_url,author,license,license_url").order("slug"),
+  ]);
+  const p = must(photos, "사진 출처") as unknown as { player_id: number; file_title: string; original_url: string; author: string | null;
+    license: string; license_url: string | null; players: { name: string; name_ko: string | null } | null }[];
+  const b = must(backgrounds, "배경 출처") as unknown as (Omit<Credit, "kind" | "subject" | "href"> & { slug: string })[];
+  return [
+    ...p.map(({ player_id, players, ...r }) => ({ kind: "선수 사진" as const, subject: players?.name_ko ?? players?.name ?? String(player_id), href: `/players/${player_id}`, ...r })),
+    ...b.map(({ slug, ...r }) => ({ kind: "배경" as const, subject: slug, href: null, ...r })),
+  ];
+}
+
+export type LineupPlayer = { player_id: number | null; name: string; name_ko?: string | null; shirt: number | null; x: number; y: number; captain: boolean };
+export type Lineup = {
+  match_id: number; kind: "actual" | "predicted"; formation: string | null; players: LineupPlayer[];
+  source_name: string; source_url: string | null; updated_at: string;
+};
+
+/** 시즌 경기의 선발 라인업 (실제·예상). 한국어 이름이 있으면 붙인다 */
+export async function getLineups(season: number): Promise<Lineup[]> {
+  "use cache";
+  cacheLife("minutes");
+  const [lineups, names] = await Promise.all([
+    supabase.from("match_lineups").select("match_id,kind,formation,players,source_name,source_url,updated_at,matches!inner(season)")
+      .eq("matches.season", season),
+    supabase.from("players").select("id,name_ko").not("name_ko", "is", null),
+  ]);
+  const ko = new Map((must(names, "선수 이름") as { id: number; name_ko: string }[]).map((p) => [p.id, p.name_ko]));
+  return (must(lineups, "라인업") as unknown as Lineup[]).map((l) => ({
+    match_id: l.match_id, kind: l.kind, formation: l.formation, source_name: l.source_name,
+    source_url: l.source_url, updated_at: l.updated_at,
+    players: l.players.map((p) => ({ ...p, name_ko: p.player_id ? ko.get(p.player_id) ?? null : null })),
+  }));
+}
+
+/** 팀 엠블럼 (세리에A, football-data 팀 ID 기준). 작은 아이콘으로만 쓴다 */
+export type Team = { name: string; short_name: string | null; crest: string | null };
+
+export async function getTeams(): Promise<Record<number, Team>> {
+  "use cache";
+  cacheLife("hours");
+  const rows = must(await supabase.from("teams").select("fd_team_id,name,short_name,crest_storage_path"), "팀") as
+    { fd_team_id: number; name: string; short_name: string | null; crest_storage_path: string | null }[];
+  return Object.fromEntries(rows.map((t) => [t.fd_team_id, {
+    name: t.name, short_name: t.short_name, crest: t.crest_storage_path ? publicImageUrl("team-crests", t.crest_storage_path) : null,
+  }]));
+}
+
+/** 배경 사진 (config/background_images.json 으로 고른 것) */
+export type Background = { url: string; author: string | null; license: string; license_url: string | null; original_url: string };
+
+export async function getBackground(slug: string): Promise<Background | null> {
+  "use cache";
+  cacheLife("hours");
+  const row = must(await supabase.from("backgrounds").select("storage_path,author,license,license_url,original_url").eq("slug", slug).maybeSingle(), "배경") as
+    ({ storage_path: string } & Omit<Background, "url">) | null;
+  if (!row) return null;
+  const { storage_path, ...rest } = row;
+  return { url: publicImageUrl("backgrounds", storage_path), ...rest };
 }

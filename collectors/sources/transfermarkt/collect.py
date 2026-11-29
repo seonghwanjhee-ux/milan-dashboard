@@ -9,6 +9,8 @@
      → 끝난 경기 중 기록이 없는 경기가 있을 때, 또는 월요일만
   6. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
      → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
+  7. 끝난 경기 선발 라인업·포메이션                  경기당 요청 1회
+     → 아직 라인업이 없는 경기만 (보통 하루 0~1경기)
 """
 import logging
 from datetime import date, datetime, time, timezone
@@ -29,6 +31,7 @@ LEAGUE = "IT1"  # 세리에A (일정 페이지에서 대회를 못 읽을 때 �
 JSON_HEADERS = {"Accept": "application/json"}
 WEEKLY_REFRESH_WEEKDAY = 0  # 월요일(KST)
 MAX_INJURY_PAGES = 10  # 한 쪽 15건 → 150건까지
+MAX_LINEUPS_PER_RUN = 25  # 처음 한 번은 시즌 지난 경기 전부, 그 뒤로는 새 경기만
 ITALY = ZoneInfo("Europe/Rome")  # Transfermarkt 일정 시각 기준
 # football-data 무료 등급이 주는 대회: 이 대회 경기는 Transfermarkt로 넣지 않고 번호만 연결
 FOOTBALL_DATA_COMPETITIONS = {"SA", "CL"}
@@ -242,6 +245,42 @@ class TransfermarktCollector:
         if unknown:
             self.run.details["match_logs_unmatched_games"] = sorted(unknown)[:20]
 
+    # 4-2. 끝난 경기 선발 라인업 ------------------------------------------------
+    def lineups(self) -> None:
+        finished = self.db.select("matches", {"select": "id,tm_match_id", "season": f"eq.{self.season}",
+                                              "result": "not.is.null", "tm_match_id": "not.is.null",
+                                              "order": "kickoff_at.desc"})
+        have = {r["match_id"] for r in self.db.select("match_lineups", {"select": "match_id", "kind": "eq.actual"})}
+        todo = [m for m in finished if m["id"] not in have][:MAX_LINEUPS_PER_RUN]
+        self.run.details["lineups_missing"] = len(todo)
+        if not todo:
+            return
+        tm_to_player = {r["source_player_id"]: r["player_id"] for r in self.db.select(
+            "player_source_ids", {"select": "player_id,source_player_id", "source": "eq.transfermarkt"})}
+        saved = 0
+        for m in todo:
+            url = f"{BASE}/spielbericht/index/spielbericht/{m['tm_match_id']}"
+            try:
+                lu = parse.parse_lineup(self.http.get(url).text)
+            except Blocked:
+                raise
+            except Exception as e:
+                log.exception("라인업 실패: 경기 %s", m["id"])
+                self.run.mark_partial(f"라인업 경기 {m['id']} (TM {m['tm_match_id']}): {type(e).__name__}: {e}"[:300])
+                continue
+            if not lu:
+                continue  # 아직 페이지에 라인업이 없음 → 다음 실행 때
+            players = [{"player_id": tm_to_player.get(p["tm_id"]), **{k: v for k, v in p.items() if k != "tm_id"}}
+                       for p in lu["players"]]
+            self.db.upsert("match_lineups", [{
+                "match_id": m["id"], "kind": "actual", "formation": lu["formation"], "players": players,
+                "source_name": "Transfermarkt", "source_url": url, "article_id": None,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }], on_conflict="match_id,kind")
+            saved += 1
+        self.run.details["lineups_saved"] = saved
+        self.run.add(saved)
+
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
         if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
@@ -311,5 +350,6 @@ def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, aler
         c.current_absences()
         c.match_logs(squad, datetime.now(KST).date())  # 일정(결과) 갱신 뒤에 돌아야 새 경기를 안다
         c.histories(squad)
+        c.lineups()
         run.details["requests"] = http.request_count
     return run.ok

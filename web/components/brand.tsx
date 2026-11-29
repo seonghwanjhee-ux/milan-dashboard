@@ -1,3 +1,5 @@
+import Image from "next/image";
+import type { Photo, Team } from "@/lib/data";
 import { initials } from "@/lib/format";
 
 /**
@@ -22,8 +24,15 @@ export function SiteLogo({ size = 32 }: { size?: number }) {
   return <CrestSlot w={size} h={Math.round(size * 1.2)} label="" />;
 }
 
-/** 선수 사진 대신 이니셜. 초상권 때문에 사진은 직접 호스팅하지 않는다. */
-export function PlayerAvatar({ name, size = 36 }: { name: string; size?: number }) {
+/** 선수 얼굴: Commons 사진이 있으면 사진, 없으면 이니셜 */
+export function PlayerAvatar({ name, size = 36, photo }: { name: string; size?: number; photo?: Photo | null }) {
+  if (photo) {
+    return (
+      <span className="relative inline-block shrink-0 overflow-hidden rounded-full bg-red" style={{ width: size, height: size }}>
+        <Image src={photo.url} alt="" fill sizes={`${size}px`} className="object-cover object-top" />
+      </span>
+    );
+  }
   return (
     <span aria-hidden
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-red font-display text-white"
@@ -31,4 +40,30 @@ export function PlayerAvatar({ name, size = 36 }: { name: string; size?: number 
       {initials(name)}
     </span>
   );
+}
+
+/** 사진 출처 표기 (CC BY·BY-SA는 작가·라이선스 표기가 조건) */
+export function PhotoCredit({ photo, className = "" }: { photo: Photo; className?: string }) {
+  return (
+    <p className={`truncate leading-snug ${className}`} title={`사진: ${photo.author ?? "작가 미상"} / ${photo.license}`}>
+      사진: <a href={photo.original_url} target="_blank" rel="noreferrer" className="hover:underline">{photo.author ?? "작가 미상"}</a>
+      {" / "}
+      {photo.license_url
+        ? <a href={photo.license_url} target="_blank" rel="noreferrer" className="hover:underline">{photo.license}</a>
+        : photo.license}
+    </p>
+  );
+}
+
+/**
+ * 구단 엠블럼 아이콘 (64px 이하로만). 받아 둔 엠블럼이 없으면 점선 방패 자리.
+ * SVG도 그대로 쓰려고 이미지 최적화는 끈다 (파일이 작다).
+ */
+export function TeamCrest({ team, size = 20, slot }: { team?: Team | null; size?: number; slot?: { w: number; h: number; tone?: "dark" | "paper" } }) {
+  const px = Math.min(64, size);
+  if (team?.crest) {
+    return <Image src={team.crest} alt={`${team.name} 엠블럼`} width={px} height={px} unoptimized className="inline-block shrink-0 object-contain" style={{ width: px, height: px }} />;
+  }
+  if (slot) return <CrestSlot w={slot.w} h={slot.h} label="엠블럼" tone={slot.tone ?? "dark"} />;
+  return <span aria-hidden className="inline-block shrink-0" style={{ width: px, height: px }} />;
 }

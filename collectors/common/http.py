@@ -23,12 +23,13 @@ class Blocked(Exception):
 
 
 class HttpClient:
-    def __init__(self, delay_sec: float = 4.0, max_retries: int = 2, timeout: float = 30.0):
+    def __init__(self, delay_sec: float = 4.0, max_retries: int = 2, timeout: float = 30.0,
+                 user_agent: str = USER_AGENT):
         self.delay_sec = delay_sec
         self.max_retries = max_retries
         self.timeout = timeout
         self.session = requests.Session()
-        self.session.headers.update({"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"})
+        self.session.headers.update({"User-Agent": user_agent, "Accept-Language": "en-US,en;q=0.9"})
         self._last_request = 0.0
         self.request_count = 0
 
@@ -38,13 +39,13 @@ class HttpClient:
             time.sleep(wait)
         self._last_request = time.monotonic()
 
-    def get(self, url: str, headers: dict | None = None) -> requests.Response:
+    def get(self, url: str, headers: dict | None = None, params: dict | None = None) -> requests.Response:
         last_error: Exception | None = None
         for attempt in range(self.max_retries + 1):
             self._wait(extra=self.delay_sec * attempt)  # 재시도할수록 더 오래 쉼
             self.request_count += 1
             try:
-                resp = self.session.get(url, headers=headers or {}, timeout=self.timeout)
+                resp = self.session.get(url, headers=headers or {}, params=params, timeout=self.timeout)
             except requests.RequestException as e:
                 last_error = e
                 log.warning("요청 실패 (%d/%d) %s: %s", attempt + 1, self.max_retries + 1, url, e)
@@ -58,8 +59,9 @@ class HttpClient:
                 continue
             resp.raise_for_status()
 
-            head = resp.text[:3000]
-            if any(m in head for m in _CHALLENGE_MARKERS):
+            # 봇 확인 화면은 HTML로만 온다 (이미지 같은 이진 파일은 검사하지 않음)
+            is_html = "html" in resp.headers.get("Content-Type", "")
+            if is_html and any(m in resp.text[:3000] for m in _CHALLENGE_MARKERS):
                 raise Blocked(f"봇 확인 화면: {url}")
             return resp
 

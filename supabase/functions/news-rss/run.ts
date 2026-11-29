@@ -3,7 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
 import {
   buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
   parseOfficialList, sanitizeCurated, sha256, betterThan,
-  type Curated, type FeedItem, type Reporter, type Source,
+  type Curated, type FeedItem, type Reporter, type Source, lineupSlots, matchSquadName,
 } from "./lib.ts";
 
 /** 원문 페이지에서 본문을 뽑아 붙인다 (동시에 4개씩). 유튜브는 영상 설명을 그대로 쓴다. 실패하면 소개글로 요약 */
@@ -31,7 +31,7 @@ type Candidate = { source: Source; item: FeedItem; urlHash: string };
 
 export type RunResult = {
   status: "success" | "partial" | "failed";
-  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number;
+  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number; lineups?: number;
   errors: string[];
 };
 
@@ -137,7 +137,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     db.from("news_articles").select("story_key,title").eq("is_primary", true).not("story_key", "is", null)
       .gte("published_at", hoursAgo(STORY_WINDOW_HOURS)).order("published_at", { ascending: false }).limit(60),
     db.from("news_reporters").select("name,tier,aliases"),
-    db.from("players").select("id,name").eq("in_squad", true),
+    db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
   res.bodies = await attachBodies(todo);
   let curated: Curated[];
@@ -193,6 +193,8 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     }
     res.inserted += 1;
     if (row.is_primary) res.shown += 1;
+    if (k.lineup) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
+      source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? []);
     const ids = mentionedPlayers(c.item, players ?? []);
     if (ids.length) await db.from("news_article_players").insert(ids.map((player_id) => ({ article_id: ins.id, player_id })));
   }
@@ -205,11 +207,12 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
  */
 export async function resummarize(db: SupabaseClient, geminiKey: string, hours = 72): Promise<RunResult> {
   const res: RunResult = { status: "success", fetched: 0, candidates: 0, inserted: 0, shown: 0, grouped: 0, errors: [] };
-  const [{ data: rows, error }, { data: sources }, { data: reporters }] = await Promise.all([
+  const [{ data: rows, error }, { data: sources }, { data: reporters }, { data: players }] = await Promise.all([
     db.from("news_articles").select("id,title,url,published_at,source_id").not("summary_ko", "is", null)
       .gte("published_at", hoursAgo(hours)).order("published_at", { ascending: false }),
     db.from("news_sources").select("id,name,feed_url,kind,tier,milan_filter,credibility"),
     db.from("news_reporters").select("name,tier,aliases"),
+    db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
   if (error) throw new Error(error.message);
   const list = (rows ?? []).map((r) => ({
@@ -240,9 +243,50 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
         credibility, summarized_at: new Date().toISOString(),
       }).eq("id", b.id);
       if (ue) res.errors.push(ue.message); else res.inserted += 1;
+      if (k.lineup) await saveLineup(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url,
+        source: sourceLabel(k.cited_reporter, b.source.name) }, k.lineup, players ?? []);
     }
   }
   return finish(res);
+}
+
+/** "Di Marzio" · "Gianluca Di Marzio" 처럼 겹치면 매체 이름만 */
+function sourceLabel(reporter: string | null, source: string): string {
+  if (!reporter || source.toLowerCase().includes(reporter.toLowerCase())) return source;
+  return `${reporter} · ${source}`;
+}
+
+/**
+ * 기사 속 예상 라인업을 다음 경기(8일 안)의 predicted 라인업으로 저장.
+ * 같은 경기에 더 최근 기사의 예상이 이미 있으면 덮어쓰지 않는다. 이미 끝난 경기는 건드리지 않는다.
+ */
+async function saveLineup(
+  db: SupabaseClient, res: RunResult,
+  article: { id: number; published_at: string; url: string; source: string },
+  lineup: { formation: string; players: string[] },
+  players: { id: number; name: string; shirt_number: number | null }[],
+): Promise<void> {
+  const slots = lineupSlots(lineup.formation, lineup.players);
+  if (!slots) return;
+  const published = new Date(article.published_at).getTime();
+  const { data: next } = await db.from("matches").select("id,kickoff_at")
+    .is("result", null).gte("kickoff_at", new Date(published).toISOString())
+    .lte("kickoff_at", new Date(published + 8 * 86_400_000).toISOString())
+    .order("kickoff_at", { ascending: true }).limit(1);
+  const match = next?.[0];
+  if (!match) return;
+  const { data: prev } = await db.from("match_lineups").select("updated_at").eq("match_id", match.id).eq("kind", "predicted").maybeSingle();
+  if (prev && new Date(prev.updated_at).getTime() > published) return;
+  const rows = slots.map((s) => {
+    const id = matchSquadName(s.name, players);
+    return { player_id: id, name: s.name, shirt: players.find((p) => p.id === id)?.shirt_number ?? null, x: s.x, y: s.y, captain: false };
+  });
+  const { error } = await db.from("match_lineups").upsert({
+    match_id: match.id, kind: "predicted", formation: lineup.formation, players: rows,
+    source_name: article.source, source_url: article.url, article_id: article.id, updated_at: article.published_at,
+  }, { onConflict: "match_id,kind" });
+  if (error) res.errors.push(`예상 라인업 저장 실패: ${error.message}`);
+  else res.lineups = (res.lineups ?? 0) + 1;
 }
 
 function credibilityTier(a: { cited_reporter: string | null; source_id: number }, sources: Source[], reporters: Reporter[]): number | null {

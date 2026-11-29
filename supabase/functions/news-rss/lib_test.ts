@@ -1,7 +1,7 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
 import {
   betterThan, credibilityOf, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed, parseOfficialList,
-  reporterTier, sanitizeCurated, type Curated, type Reporter,
+  formationLines, lineupSlots, matchSquadName, reporterTier, sanitizeCurated, summaryLines, type Curated, type Reporter,
 } from "./lib.ts";
 
 const RSS = `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel>
@@ -113,4 +113,35 @@ Deno.test("본문 추출: JSON-LD articleBody 우선, 없으면 <article> 문단
   assertEquals(t.includes("cookie"), false);
   assertEquals(t.includes("menu"), false);
   assertEquals(extractArticleText(html, 50).length, 50);
+});
+
+Deno.test("summaryLines: 한 줄로 붙은 요약은 문장 끝에서 나눈다", () => {
+  assertEquals(summaryLines("A가 이적했다. B는 남는다.  C는 다음 주다."), ["A가 이적했다.", "B는 남는다.", "C는 다음 주다."]);
+  assertEquals(summaryLines("첫 줄이다.\n둘째  줄이다.\n\n셋째 줄이다."), ["첫 줄이다.", "둘째 줄이다.", "셋째 줄이다."]);
+  assertEquals(summaryLines("1.5골을 넣었다. 끝이다."), ["1.5골을 넣었다.", "끝이다."]);
+});
+
+Deno.test("formationLines: 골키퍼 빼고 10명인 포메이션만", () => {
+  assertEquals(formationLines("4-2-3-1"), [4, 2, 3, 1]);
+  assertEquals(formationLines("3-5-2 flat"), [3, 5, 2]);
+  assertEquals(formationLines("4-4-1"), null);
+  assertEquals(formationLines("없음"), null);
+});
+
+Deno.test("lineupSlots: 골키퍼 아래 가운데, 줄 안에서는 첫 선수가 오른쪽", () => {
+  const names = ["GK", "RB", "CB1", "CB2", "LB", "M1", "M2", "RW", "AM", "LW", "ST"];
+  const s = lineupSlots("4-2-3-1", names)!;
+  assertEquals(s.length, 11);
+  assertEquals(s[0], { name: "GK", x: 50, y: 88 });
+  assertEquals(s[1].x > s[4].x, true);          // 라이트백이 레프트백보다 오른쪽
+  assertEquals(s[10], { name: "ST", x: 50, y: 14 }); // 원톱은 맨 위 가운데
+  assertEquals(lineupSlots("4-4-2", names.slice(0, 10)), null);
+});
+
+Deno.test("matchSquadName: 성·전체 이름·악센트 무시", () => {
+  const squad = [{ id: 1, name: "Strahinja Pavlović" }, { id: 2, name: "Koni De Winter" }, { id: 3, name: "Gonçalo Ramos" }];
+  assertEquals(matchSquadName("Pavlovic", squad), 1);
+  assertEquals(matchSquadName("De Winter", squad), 2);
+  assertEquals(matchSquadName("Goncalo Ramos", squad), 3);
+  assertEquals(matchSquadName("Leão", squad), null);
 });

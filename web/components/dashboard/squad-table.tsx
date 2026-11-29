@@ -119,7 +119,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
                 <tr key={p.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                   <td className="sticky left-0 bg-surface px-3 py-2">
                     <Link href={`/players/${p.id}`} className="group flex items-center gap-2.5">
-                      <PlayerAvatar name={p.name} size={32} />
+                      <PlayerAvatar name={p.name} size={32} photo={p.photo} />
                       <span className="min-w-0">
                         <span className="block truncate font-medium group-hover:text-red-ink">
                           <span className="tabular mr-1.5 text-xs text-muted">{p.shirt_number ?? "-"}</span>

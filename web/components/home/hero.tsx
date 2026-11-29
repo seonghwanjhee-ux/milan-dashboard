@@ -1,7 +1,9 @@
-import type { Match } from "@/lib/data";
+import Image from "next/image";
+import type { Background, Match, Team } from "@/lib/data";
+import { MILAN_FD_ID } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, COMPETITION_IT, STAGE, STAGE_IT } from "@/lib/labels";
-import { CrestSlot } from "@/components/brand";
+import { TeamCrest } from "@/components/brand";
 
 function headline(m: Match): string {
   const comp = COMPETITION_IT[m.competition_code] ?? m.competition_name;
@@ -17,13 +19,23 @@ function intro(m: Match, missing: number, form: string): string {
 }
 
 /** 오늘(OGGI): 큰 제목 + 다음 경기 티켓. 오른쪽에 빨강·검정 세로 줄무늬 */
-export function Hero({ next, missing, recent, daysToNext }: {
+export function Hero({ next, missing, recent, daysToNext, teams, background }: {
   next: Match | null; missing: number; recent: Match[]; daysToNext: number | null;
+  teams: Record<number, Team>; background: Background | null;
 }) {
+  const milan = teams[MILAN_FD_ID];
+  const opponent = next?.opponent_fd_id ? teams[next.opponent_fd_id] : null;
+  const crest = (t: Team | null | undefined) => <TeamCrest team={t} size={56} slot={{ w: 56, h: 68, tone: "paper" }} />;
   const count = (r: "W" | "D" | "L") => recent.filter((m) => m.result === r).length;
   const form = recent.length ? [["승", count("W")], ["무", count("D")], ["패", count("L")]].filter(([, n]) => n).map(([k, n]) => `${n}${k}`).join(" ") : "";
   return (
     <section id="oggi" className="relative overflow-hidden border-b border-line">
+      {background && (
+        <>
+          <Image src={background.url} alt="" fill priority sizes="100vw" className="object-cover opacity-40" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black via-black/85 to-black/40" />
+        </>
+      )}
       <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[46%] md:block"
         style={{ background: "repeating-linear-gradient(90deg, var(--red) 0 64px, var(--surface) 64px 128px)", clipPath: "polygon(14% 0, 100% 0, 100% 100%, 0 100%)" }} />
       <div className="relative mx-auto flex max-w-[1240px] flex-wrap items-center gap-10 px-4 pb-16 pt-14 sm:px-6">
@@ -43,12 +55,12 @@ export function Hero({ next, missing, recent, daysToNext }: {
               </div>
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 flex-col items-center gap-1.5">
-                  <CrestSlot w={56} h={68} label="엠블럼" tone="paper" />
+                  {crest(next.is_home ? milan : opponent)}
                   <span className="truncate font-bold">{next.is_home ? "밀란" : next.opponent_name}</span>
                 </div>
                 <span className="font-display text-3xl text-red">VS</span>
                 <div className="flex min-w-0 flex-col items-center gap-1.5">
-                  <CrestSlot w={56} h={68} label="엠블럼" tone="paper" />
+                  {crest(next.is_home ? opponent : milan)}
                   <span className="truncate font-bold">{next.is_home ? next.opponent_name : "밀란"}</span>
                 </div>
               </div>
@@ -66,6 +78,12 @@ export function Hero({ next, missing, recent, daysToNext }: {
           </div>
         )}
       </div>
+      {background && (
+        <p className="absolute bottom-1.5 right-3 z-10 max-w-[70%] truncate text-[10px] text-white/60">
+          사진: <a href={background.original_url} target="_blank" rel="noreferrer" className="hover:underline">{background.author ?? "작가 미상"}</a>
+          {" / "}{background.license_url ? <a href={background.license_url} target="_blank" rel="noreferrer" className="hover:underline">{background.license}</a> : background.license}
+        </p>
+      )}
     </section>
   );
 }

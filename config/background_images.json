@@ -1,0 +1,4 @@
+{
+  "_설명": "배경 사진 목록. slug는 화면에서 부르는 이름(hero = 첫 화면 배경), file은 Commons 파일명(File: 없이). 바꾼 뒤 python -m collectors.scripts.backgrounds 실행",
+  "images": []
+}
