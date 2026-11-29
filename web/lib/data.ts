@@ -440,3 +440,48 @@ export async function getBackground(slug: string): Promise<Background | null> {
   const { storage_path, ...rest } = row;
   return { url: publicImageUrl("backgrounds", storage_path), ...rest };
 }
+
+/** 팀 기록: 늘 [밀란, 상대] */
+export type TeamStats = Partial<Record<"possession" | "shots" | "shots_off" | "saves" | "corners" | "free_kicks" | "fouls" | "offsides", [number, number]>>;
+
+export type MatchPlayerRow = {
+  player_id: number; participation: string | null; started: boolean | null; minutes: number | null;
+  goals: number | null; assists: number | null; yellow_cards: number | null; red_cards: number | null;
+  sub_on_minute: number | null; sub_off_minute: number | null;
+  player: { name: string; name_ko: string | null; shirt_number: number | null; position_group: string | null } | null;
+};
+
+export type MatchDetail = {
+  match: Match & { season: number };
+  stats: TeamStats | null;
+  statsSource: string | null;
+  players: MatchPlayerRow[];
+};
+
+export async function getMatchIds(): Promise<number[]> {
+  "use cache";
+  cacheLife("hours");
+  const rows = must(await supabase.from("matches").select("id").not("result", "is", null), "경기 번호") as { id: number }[];
+  return rows.map((r) => r.id);
+}
+
+export async function getMatchDetail(id: number): Promise<MatchDetail | null> {
+  "use cache";
+  cacheLife("minutes");
+  const [m, st, pl] = await Promise.all([
+    supabase.from("matches").select(`${MATCH_COLUMNS},season`).eq("id", id).maybeSingle(),
+    supabase.from("match_team_stats").select("stats,source_url").eq("match_id", id).maybeSingle(),
+    supabase.from("player_match_stats")
+      .select("player_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,player:players(name,name_ko,shirt_number,position_group)")
+      .eq("match_id", id),
+  ]);
+  const match = must(m, "경기") as unknown as MatchDetail["match"] | null;
+  if (!match) return null;
+  const stats = must(st, "팀 기록") as { stats: TeamStats; source_url: string | null } | null;
+  return {
+    match,
+    stats: stats?.stats ?? null,
+    statsSource: stats?.source_url ?? null,
+    players: must(pl, "선수 기록") as unknown as MatchPlayerRow[],
+  };
+}

@@ -1,0 +1,192 @@
+import { cacheLife } from "next/cache";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import {
+  getLineups, getMatchDetail, getMatchIds, getTeams, MILAN_FD_ID,
+  type Lineup, type MatchDetail, type MatchPlayerRow, type Team, type TeamStats,
+} from "@/lib/data";
+import { kstDateTime } from "@/lib/format";
+import { COMPETITION, roundLabel } from "@/lib/labels";
+import { TeamCrest } from "@/components/brand";
+import { shortFormation } from "@/components/home/formazione";
+import { LineupSource, Pitch } from "@/components/lineup/pitch";
+import { Card, Container, Empty, ResultBadge } from "@/components/ui";
+
+export async function generateStaticParams() {
+  return (await getMatchIds()).map((id) => ({ id: String(id) }));
+}
+
+export default function MatchPage(props: PageProps<"/matches/[id]">) {
+  return (
+    <Suspense fallback={<p className="py-24 text-center font-label text-lg text-muted">불러오는 중…</p>}>
+      <MatchContent params={props.params} />
+    </Suspense>
+  );
+}
+
+async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const matchId = Number(id);
+  if (!Number.isInteger(matchId)) notFound();
+  const detail = await getMatchDetail(matchId);
+  if (!detail) notFound();
+  const [lineups, teams] = await Promise.all([getLineups(detail.match.season), getTeams()]);
+  const lineup = lineups.find((l) => l.match_id === matchId && l.kind === "actual")
+    ?? lineups.find((l) => l.match_id === matchId && l.kind === "predicted") ?? null;
+  return <MatchView detail={detail} lineup={lineup} teams={teams} />;
+}
+
+const STAT_ROWS: { key: keyof TeamStats; label: string; unit?: string }[] = [
+  { key: "possession", label: "점유율", unit: "%" },
+  { key: "shots", label: "슈팅" },
+  { key: "shots_off", label: "빗나간 슈팅" },
+  { key: "saves", label: "선방" },
+  { key: "corners", label: "코너킥" },
+  { key: "free_kicks", label: "프리킥" },
+  { key: "fouls", label: "파울" },
+  { key: "offsides", label: "오프사이드" },
+];
+
+async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineup: Lineup | null; teams: Record<number, Team> }) {
+  "use cache";
+  cacheLife("minutes");
+  const { match: m, stats, players } = detail;
+  const milan = teams[MILAN_FD_ID];
+  const opp = m.opponent_fd_id ? teams[m.opponent_fd_id] : null;
+  const home = m.is_home ? { name: "밀란", team: milan, goals: m.milan_goals } : { name: m.opponent_name, team: opp, goals: m.opponent_goals };
+  const away = m.is_home ? { name: m.opponent_name, team: opp, goals: m.opponent_goals } : { name: "밀란", team: milan, goals: m.milan_goals };
+  const finished = m.result != null;
+
+  return (
+    <Container className="flex flex-col gap-6 pb-[72px] pt-8">
+      <Link href="/matches" className="font-label text-[15px] font-semibold text-muted hover:text-ink">← 경기 데이터</Link>
+
+      <section className="rounded-xl border border-line bg-surface p-6 sm:p-8">
+        <p className="text-center font-label text-[17px] font-semibold text-red-ink">
+          {COMPETITION[m.competition_code] ?? m.competition_name} {roundLabel(m)} · {m.is_home ? "홈" : "원정"}
+        </p>
+        <p className="tabular mt-1 text-center text-sm text-muted">{kstDateTime(m.kickoff_at, m.kickoff_time_tbd)}</p>
+        <div className="mt-5 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+          <TeamSide {...home} />
+          <div className="flex flex-col items-center gap-2">
+            <h1 className="font-display text-[clamp(44px,8vw,72px)] leading-none">
+              {finished ? `${home.goals}:${away.goals}` : "VS"}
+            </h1>
+            {finished && <ResultBadge result={m.result} size="lg" />}
+          </div>
+          <TeamSide {...away} />
+        </div>
+      </section>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_1fr]">
+        <Card title="팀 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
+          {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : <Empty title="아직 팀 기록이 없어요">경기가 끝난 다음 날 새벽 수집 때 채워져요.</Empty>}
+        </Card>
+        <Card title={lineup ? `${lineup.kind === "predicted" ? "예상" : "선발"} 라인업 · ${shortFormation(lineup.formation)}` : "라인업"}>
+          {lineup ? (
+            <div className="flex flex-col gap-2">
+              <Pitch lineup={lineup} />
+              <div className="mx-auto max-w-[380px]"><LineupSource lineup={lineup} /></div>
+            </div>
+          ) : <Empty title="라인업이 아직 없어요" />}
+        </Card>
+      </div>
+
+      <Card title="밀란 선수 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
+        {players.length ? <PlayerTable rows={players} /> : <Empty title="선수 기록이 아직 없어요" />}
+      </Card>
+    </Container>
+  );
+}
+
+function TeamSide({ name, team }: { name: string; team: Team | null | undefined }) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+      <TeamCrest team={team} size={56} slot={{ w: 48, h: 58 }} />
+      <span className="max-w-full truncate text-lg font-bold">{name}</span>
+    </div>
+  );
+}
+
+/** 밀란(빨강) vs 상대(밝은 회색) 나란히 막대. 값은 양 끝에 숫자로 늘 표시 */
+function StatBars({ stats, opponent }: { stats: TeamStats; opponent: string }) {
+  const rows = STAT_ROWS.filter((r) => stats[r.key]);
+  return (
+    <div className="flex flex-col gap-3.5">
+      <div className="flex justify-between text-[13px] text-muted">
+        <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-red" />밀란</span>
+        <span className="flex items-center gap-1.5">{opponent}<span className="h-3 w-3 rounded-sm bg-[#e8e8e8]" /></span>
+      </div>
+      {rows.map(({ key, label, unit = "" }) => {
+        const [a, b] = stats[key]!;
+        const total = a + b || 1;
+        return (
+          <div key={key} title={`${label}: 밀란 ${a}${unit} · ${opponent} ${b}${unit}`}>
+            <div className="mb-1 grid grid-cols-[3rem_1fr_3rem] items-baseline text-sm">
+              <span className={`tabular text-left font-bold ${a > b ? "text-ink" : "text-muted"}`}>{a}{unit}</span>
+              <span className="text-center text-[13px] text-muted">{label}</span>
+              <span className={`tabular text-right font-bold ${b > a ? "text-ink" : "text-muted"}`}>{b}{unit}</span>
+            </div>
+            <div className="flex h-2 gap-[2px]" aria-hidden>
+              <div className="rounded-l-sm bg-red" style={{ width: `${(a / total) * 100}%` }} />
+              <div className="rounded-r-sm bg-[#e8e8e8]" style={{ width: `${(b / total) * 100}%` }} />
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-xs text-muted">선방은 그 팀 골키퍼가 막은 슈팅 수예요.</p>
+    </div>
+  );
+}
+
+const GROUP_ORDER: Record<string, number> = { GK: 0, DF: 1, MF: 2, FW: 3 };
+
+function appearance(r: MatchPlayerRow): string {
+  if (r.participation !== "played") {
+    return { "in squad": "벤치", "not in squad": "명단 제외", injured: "부상", absent: "결장" }[r.participation ?? ""] ?? "—";
+  }
+  if (r.started) return r.sub_off_minute ? `선발 · ${r.sub_off_minute}′ 교체` : "선발 풀타임";
+  return r.sub_on_minute ? `${r.sub_on_minute}′ 투입` : "교체 출전";
+}
+
+function PlayerTable({ rows }: { rows: MatchPlayerRow[] }) {
+  const rank = (r: MatchPlayerRow) => (r.participation === "played" ? (r.started ? 0 : 1) : 2);
+  const sorted = [...rows].sort((a, b) => rank(a) - rank(b)
+    || (GROUP_ORDER[a.player?.position_group ?? ""] ?? 9) - (GROUP_ORDER[b.player?.position_group ?? ""] ?? 9)
+    || (a.player?.shirt_number ?? 99) - (b.player?.shirt_number ?? 99));
+  return (
+    <div className="-mx-4 overflow-x-auto sm:mx-0">
+      <table className="w-full min-w-[560px] text-sm">
+        <thead><tr className="border-b border-line text-left text-xs text-muted">
+          <th className="px-3 py-2 font-medium">선수</th><th className="px-3 py-2 font-medium">출전</th>
+          <th className="px-3 py-2 text-right font-medium">분</th><th className="px-3 py-2 text-right font-medium">골</th>
+          <th className="px-3 py-2 text-right font-medium">도움</th><th className="px-3 py-2 text-right font-medium">카드</th>
+        </tr></thead>
+        <tbody>
+          {sorted.map((r) => {
+            const played = r.participation === "played";
+            return (
+              <tr key={r.player_id} className={`border-b border-line last:border-0 ${played ? "" : "text-muted"}`}>
+                <td className="px-3 py-2">
+                  <Link href={`/players/${r.player_id}`} className="hover:text-red-ink">
+                    <span className="tabular mr-1.5 text-xs text-muted">{r.player?.shirt_number ?? "-"}</span>
+                    {r.player?.name_ko ?? r.player?.name ?? r.player_id}
+                  </Link>
+                </td>
+                <td className="px-3 py-2 text-xs">{appearance(r)}</td>
+                <td className="tabular px-3 py-2 text-right">{played ? r.minutes ?? "—" : ""}</td>
+                <td className="tabular px-3 py-2 text-right font-bold">{played && r.goals ? r.goals : ""}</td>
+                <td className="tabular px-3 py-2 text-right">{played && r.assists ? r.assists : ""}</td>
+                <td className="px-3 py-2 text-right">
+                  {r.yellow_cards ? <span className="inline-block h-3.5 w-2.5 rounded-[2px] bg-[#f2c200] align-middle" title="경고" /> : null}
+                  {r.red_cards ? <span className="ml-0.5 inline-block h-3.5 w-2.5 rounded-[2px] bg-red align-middle" title="퇴장" /> : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

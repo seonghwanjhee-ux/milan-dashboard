@@ -4,7 +4,8 @@ import type { SquadPlayer } from "@/lib/data";
 import { initials, num, plainDate } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION_ABBR } from "@/lib/labels";
 import { yellowWarnings } from "@/lib/status";
-import { CrestSlot, PhotoCredit } from "@/components/brand";
+import { PhotoCredit } from "@/components/brand";
+import { MilanCrest } from "@/components/milan-crest";
 
 const TILTS = [-1, 1, -0.5, 0.8];
 
@@ -73,7 +74,7 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-black" />
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 38%, rgba(255,255,255,0.22), rgba(255,255,255,0) 58%)" }} />
         <span className="tabular absolute left-2 top-2 rounded-[3px] bg-cream px-[7px] py-0.5 text-xs font-bold sm:left-2.5 sm:top-2.5 sm:text-[13px]">N. {String(index + 1).padStart(2, "0")}</span>
-        <CrestSlot w={34} h={42} label={"엠블\n럼"} tone="onRed" className="absolute right-2 top-2 sm:right-2.5 sm:top-2.5" />
+        <MilanCrest size={26} backing className="absolute right-2 top-2 sm:right-2.5 sm:top-2.5" />
         <div aria-hidden={!p.photo} className={`absolute bottom-0 left-1/2 flex h-[140px] w-[110px] -translate-x-1/2 items-center justify-center overflow-hidden rounded-t-[55px] font-display text-4xl text-white/90 sm:h-[190px] sm:w-[150px] sm:rounded-t-[75px] sm:text-5xl ${p.photo ? "border-2 border-b-0 border-cream" : "border-[1.5px] border-b-0 border-dashed border-white/85"}`}>
           {p.photo
             ? <Image src={p.photo.url} alt={`${p.name_ko ?? p.name} 사진`} fill sizes="(max-width: 640px) 110px, 150px" className="object-cover object-top" />

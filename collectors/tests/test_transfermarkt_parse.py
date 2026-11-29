@@ -194,3 +194,18 @@ def test_parse_lineup_away_column_without_box_class():
 
 def test_parse_lineup_none_when_missing():
     assert p.parse_lineup("<html><body>no lineup</body></html>") is None
+
+
+def _stat_block(label, home, away):
+    return (f'<div class="unterueberschrift">{label}</div><div class="sb-statistik"><ul>'
+            f'<li class="sb-statistik-heim"><div><div class="sb-statistik-zahl">{home}</div></div></li>'
+            f'<li class="sb-statistik-gast"><div><div class="sb-statistik-zahl">{away}</div></div></li></ul></div>')
+
+
+def test_parse_match_stats():
+    html = ('<div class="box"><h2>Statistics</h2><div class="unterueberschrift">Possession</div><div class="sb-st-ballbesitz"></div>'
+            + _stat_block("Total shots", 12, 15) + _stat_block("Shots off target", 3, 7) + _stat_block("Corners", 6, 2)
+            + _stat_block("Fouls", 9, 14) + '<div class="unterueberschrift">Stadium</div><div>San Siro</div></div>'
+            + "<script>'data':[{'name':'Gast','color':'#ff0','y':47},{'name':'Heim','color':'#B50','y':53}]</script>")
+    assert p.parse_match_stats(html) == {"shots": (12, 15), "shots_off": (3, 7), "corners": (6, 2), "fouls": (9, 14), "possession": (53, 47)}
+    assert p.parse_match_stats("<html></html>") is None

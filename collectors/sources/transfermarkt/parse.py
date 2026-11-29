@@ -430,3 +430,33 @@ def parse_lineup(html: str, club_id: str = "5") -> dict | None:
             })
         return {"formation": formation, "players": players} if len(players) >= 7 else None
     return None
+
+
+_STAT_KEYS = {
+    "total shots": "shots", "shots off target": "shots_off", "shots saved": "saves", "corners": "corners",
+    "free kicks": "free_kicks", "fouls": "fouls", "offsides": "offsides",
+}
+_POSSESSION_RE = re.compile(r"'name':'(Heim|Gast)'[^}]*?'y':(\d+)")
+
+
+def parse_match_stats(html: str) -> dict[str, tuple[int, int]] | None:
+    """경기 통계 페이지 → {"shots": (홈, 원정), ..., "possession": (홈, 원정)}. 통계가 없으면 None.
+
+    점유율은 그래프 스크립트(Highcharts) 안의 Heim(홈)·Gast(원정) 값에서 읽는다.
+    """
+    soup = _soup(html)
+    out: dict[str, tuple[int, int]] = {}
+    for label in soup.select(".box .unterueberschrift"):
+        key = _STAT_KEYS.get(label.get_text(" ", strip=True).lower())
+        block = label.find_next_sibling("div")
+        if not key or not block or "sb-statistik" not in (block.get("class") or []):
+            continue
+        home = block.select_one(".sb-statistik-heim .sb-statistik-zahl")
+        away = block.select_one(".sb-statistik-gast .sb-statistik-zahl")
+        h, a = (home.get_text(strip=True) if home else ""), (away.get_text(strip=True) if away else "")
+        if h.isdigit() and a.isdigit():
+            out[key] = (int(h), int(a))
+    pos = dict(_POSSESSION_RE.findall(html))
+    if "Heim" in pos and "Gast" in pos:
+        out["possession"] = (int(pos["Heim"]), int(pos["Gast"]))
+    return out if len(out) >= 3 else None

@@ -11,7 +11,8 @@ import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { MatchLog } from "@/components/charts/match-log";
 import Image from "next/image";
-import { CrestSlot, PhotoCredit } from "@/components/brand";
+import { PhotoCredit } from "@/components/brand";
+import { MilanCrest } from "@/components/milan-crest";
 import { Badge, Card, Container, Empty, Stamp } from "@/components/ui";
 
 export async function generateStaticParams() {
@@ -80,7 +81,7 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
                 <Stamp color="red" tilt={6}>{current.kind === "suspension" ? "징계" : "부상"} · {current.until_on ? `${plainDate(current.until_on, false)} 복귀 예정` : "복귀일 미정"}</Stamp>
               ) : <Stamp color="green" tilt={-3}>출전 가능</Stamp>}
             </span>
-            <CrestSlot w={46} h={56} label={"엠블\n럼"} tone="onRed" />
+            <MilanCrest size={44} backing />
           </div>
         </div>
       </section>

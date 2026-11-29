@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CrestSlot } from "./brand";
+import { MilanCrest } from "./milan-crest";
 import { NavLinks } from "./nav-links";
 import { getLastUpdated } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
@@ -13,7 +13,7 @@ export async function Header() {
     <header className="border-b border-line">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3.5 sm:px-6">
         <Link href="/" className="flex items-center gap-3.5">
-          <CrestSlot />
+          <MilanCrest size={44} />
           <span>
             <span className="block font-display text-[26px] leading-none tracking-[0.5px]">{SITE.name}</span>
             <span className="mt-0.5 block font-label text-[13px] text-muted">{SITE.tagline}</span>

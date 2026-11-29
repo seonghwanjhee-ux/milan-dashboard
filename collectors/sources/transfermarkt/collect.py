@@ -10,7 +10,8 @@
   6. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
      → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
   7. 끝난 경기 선발 라인업·포메이션                  경기당 요청 1회
-     → 아직 라인업이 없는 경기만 (보통 하루 0~1경기)
+  8. 끝난 경기 팀 기록(점유율·슈팅·코너·파울 등)      경기당 요청 1회
+     → 7·8 모두 아직 없는 경기만 (보통 하루 0~1경기)
 """
 import logging
 from datetime import date, datetime, time, timezone
@@ -281,6 +282,36 @@ class TransfermarktCollector:
         self.run.details["lineups_saved"] = saved
         self.run.add(saved)
 
+    # 4-3. 끝난 경기 팀 기록 ---------------------------------------------------
+    def team_stats(self) -> None:
+        finished = self.db.select("matches", {"select": "id,tm_match_id,is_home", "season": f"eq.{self.season}",
+                                              "result": "not.is.null", "tm_match_id": "not.is.null",
+                                              "order": "kickoff_at.desc"})
+        have = {r["match_id"] for r in self.db.select("match_team_stats", {"select": "match_id"})}
+        todo = [m for m in finished if m["id"] not in have][:MAX_LINEUPS_PER_RUN]
+        self.run.details["team_stats_missing"] = len(todo)
+        saved = 0
+        for m in todo:
+            url = f"{BASE}/spielbericht/statistik/spielbericht/{m['tm_match_id']}"
+            try:
+                stats = parse.parse_match_stats(self.http.get(url).text)
+            except Blocked:
+                raise
+            except Exception as e:
+                log.exception("팀 기록 실패: 경기 %s", m["id"])
+                self.run.mark_partial(f"팀 기록 경기 {m['id']} (TM {m['tm_match_id']}): {type(e).__name__}: {e}"[:300])
+                continue
+            if not stats:
+                continue
+            # TM은 홈·원정 순서 → 늘 [밀란, 상대] 순서로 바꿔 저장
+            milan_first = {k: list(v) if m["is_home"] else [v[1], v[0]] for k, v in stats.items()}
+            self.db.upsert("match_team_stats", [{"match_id": m["id"], "stats": milan_first, "source_url": url,
+                                                 "updated_at": datetime.now(timezone.utc).isoformat()}],
+                           on_conflict="match_id")
+            saved += 1
+        self.run.details["team_stats_saved"] = saved
+        self.run.add(saved)
+
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
         if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
@@ -351,5 +382,6 @@ def run_transfermarkt(http: HttpClient, db: Db, season: int, job_name: str, aler
         c.match_logs(squad, datetime.now(KST).date())  # 일정(결과) 갱신 뒤에 돌아야 새 경기를 안다
         c.histories(squad)
         c.lineups()
+        c.team_stats()
         run.details["requests"] = http.request_count
     return run.ok

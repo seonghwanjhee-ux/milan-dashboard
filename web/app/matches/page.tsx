@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { getLineups, getMatches, getSeason, getStandings, getTeams, MILAN_FD_ID, type Lineup, type Match, type Team } from "@/lib/data";
 import { TeamCrest } from "@/components/brand";
@@ -18,11 +19,14 @@ export default async function MatchesPage() {
   const lineupOf = (m: Match) =>
     lineups.find((l) => l.match_id === m.id && l.kind === "actual") ?? lineups.find((l) => l.match_id === m.id && l.kind === "predicted");
 
-  const months = new Map<string, Match[]>();
-  for (const m of matches) {
-    const key = monthFmt.format(new Date(m.kickoff_at));
-    months.set(key, [...(months.get(key) ?? []), m]);
-  }
+  // 위에서부터: 다음 경기 → 지난 경기(최근 경기가 위) → 남은 일정(가까운 경기가 위)
+  const played = matches.filter((m) => m.result != null).reverse();
+  const upcoming = matches.filter((m) => m.result == null);
+  const sections: { title: string; groups: [string, Match[]][] }[] = [
+    { title: "다음 경기", groups: upcoming.length ? [["", upcoming.slice(0, 1)] as [string, Match[]]] : [] },
+    { title: "지난 경기", groups: byMonth(played) },
+    { title: "남은 일정", groups: byMonth(upcoming.slice(1)) },
+  ].filter((sec) => sec.groups.length > 0);
   const counts = Object.entries(matches.reduce<Record<string, number>>((acc, m) => ({ ...acc, [m.competition_code]: (acc[m.competition_code] ?? 0) + 1 }), {}));
 
   return (
@@ -34,13 +38,18 @@ export default async function MatchesPage() {
       <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card title="일정·결과">
           {matches.length === 0 ? <Empty title="경기 데이터가 없습니다" /> : (
-            <div className="flex flex-col gap-5">
-              {[...months].map(([month, list]) => (
-                <section key={month}>
-                  <h3 className="mb-2 font-label text-[15px] font-semibold text-muted">{month}</h3>
-                  <ul className="divide-y divide-line rounded-lg border border-line">
-                    {list.map((m) => <MatchRow key={m.id} m={m} lineup={lineupOf(m)} crest={m.opponent_fd_id ? teams[m.opponent_fd_id] : null} />)}
-                  </ul>
+            <div className="flex flex-col gap-7">
+              {sections.map((sec) => (
+                <section key={sec.title} className="flex flex-col gap-3">
+                  <h3 className="border-b border-line pb-1.5 font-han text-lg">{sec.title}</h3>
+                  {sec.groups.map(([month, list]) => (
+                    <div key={month || sec.title}>
+                      {month && <h4 className="mb-2 font-label text-[15px] font-semibold text-muted">{month}</h4>}
+                      <ul className="divide-y divide-line rounded-lg border border-line">
+                        {list.map((m) => <MatchRow key={m.id} m={m} lineup={lineupOf(m)} crest={m.opponent_fd_id ? teams[m.opponent_fd_id] : null} />)}
+                      </ul>
+                    </div>
+                  ))}
                 </section>
               ))}
             </div>
@@ -76,6 +85,16 @@ export default async function MatchesPage() {
   );
 }
 
+/** 정렬 순서를 지킨 채 KST 월별로 묶기 */
+function byMonth(list: Match[]): [string, Match[]][] {
+  const months = new Map<string, Match[]>();
+  for (const m of list) {
+    const key = monthFmt.format(new Date(m.kickoff_at));
+    months.set(key, [...(months.get(key) ?? []), m]);
+  }
+  return [...months];
+}
+
 function MatchRow({ m, lineup, crest }: { m: Match; lineup?: Lineup; crest: Team | null }) {
   const finished = m.result != null;
   return (
@@ -88,7 +107,9 @@ function MatchRow({ m, lineup, crest }: { m: Match; lineup?: Lineup; crest: Team
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">
           <span className={`mr-1.5 text-xs ${m.is_home ? "text-info" : "text-muted"}`}>{m.is_home ? "홈" : "원정"}</span>
-          <span className="inline-flex items-center gap-1.5 align-middle"><TeamCrest team={crest} size={20} />{m.opponent_name}</span>
+          <span className="inline-flex items-center gap-1.5 align-middle"><TeamCrest team={crest} size={20} />
+            {finished ? <Link href={`/matches/${m.id}`} className="hover:text-red-ink hover:underline">{m.opponent_name}</Link> : m.opponent_name}
+          </span>
         </p>
         <p className="tabular text-xs text-muted">{kstDateTime(m.kickoff_at, m.kickoff_time_tbd)}</p>
       </div>
@@ -101,7 +122,12 @@ function MatchRow({ m, lineup, crest }: { m: Match; lineup?: Lineup; crest: Team
         ) : m.status === "POSTPONED" ? <Badge tone="warn">연기</Badge> : <span className="text-xs text-muted">예정</span>}
       </div>
       </div>
-      {lineup && (
+      {finished && (
+        <Link href={`/matches/${m.id}`} className="mt-2 inline-block font-label text-[15px] font-semibold text-muted hover:text-ink">
+          ▸ 경기 기록 · 라인업{lineup?.formation ? ` ${shortFormation(lineup.formation)}` : ""}
+        </Link>
+      )}
+      {lineup && !finished && (
         <details className="group mt-2">
           <summary className="cursor-pointer list-none font-label text-[15px] font-semibold text-muted hover:text-ink">
             <span className="inline-block transition-transform group-open:rotate-90">▸</span>
