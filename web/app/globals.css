@@ -1,23 +1,41 @@
 @import "tailwindcss";
 
-/* 밀란 레드·블랙 기반, 평평한 디자인. 색은 여기서만 정의하고 화면에서는 이름으로 쓴다. */
+/*
+ * Rossonero 디자인 토큰 (목업 "밀란 허브 웹 목업 – Rossonero 디자인 템플릿"의 DESIGN KIT 그대로)
+ *   Rosso #D3121B 강조·버튼 / Nero #0B0B0B 바탕 / Bianco #FFFFFF 카드·신문 / Panchina #141414 전광판 패널
+ * 기존 화면이 쓰는 이름(surface, ink, line …)은 그대로 두고 값만 어두운 테마로 바꿨다.
+ * paper-* 는 흰 종이 위(티켓·신문·스티커 카드)에서 쓰는 색.
+ */
 :root {
-  --bg: #f4f3f0;
-  --surface: #ffffff;
-  --surface-2: #f8f7f5;
-  --ink: #141414;
-  --muted: #66625c;
-  --line: #e4e1db;
-  --black: #0f0f0f;
-  --red: #c8102e;
-  --red-ink: #a00d25;
-  --red-soft: #fbe9ec;
-  --good: #1e7a3c;
-  --good-soft: #e6f3ea;
-  --warn: #a35f00;
-  --warn-soft: #fbf1e1;
-  --info: #2950b8;
-  --info-soft: #e8eefb;
+  --bg: #0b0b0b;          /* Nero */
+  --surface: #141414;     /* Panchina */
+  --surface-2: #1c1c1c;
+  --ink: #ffffff;
+  --ink-2: #d6d6d6;
+  --muted: #a8a8a8;
+  --faint: #8a8a8a;
+  --line: #2a2a2a;
+  --line-2: #3a3a3a;
+  --black: #0b0b0b;
+  --red: #d3121b;         /* Rosso */
+  --red-ink: #ff4a50;     /* 어두운 바탕 위 빨간 글자 */
+  --red-soft: rgba(211, 18, 27, 0.16);
+  --good: #7fd39a;
+  --good-soft: rgba(127, 211, 154, 0.14);
+  --warn: #f0b44c;
+  --warn-soft: rgba(240, 180, 76, 0.14);
+  --info: #8fb4ff;
+  --info-soft: rgba(143, 180, 255, 0.14);
+
+  --paper: #ffffff;       /* Bianco */
+  --cream: #fafaf7;       /* 스티커 카드 */
+  --paper-ink: #0b0b0b;
+  --paper-ink-2: #3a3a3a;
+  --paper-muted: #6b6b6b;
+  --paper-line: #e2e2e2;
+  --stamp-green: #1b6e35;
+  --stamp-red: #b0101a;
+  --stamp-amber: #8a5a00;
 }
 
 @theme inline {
@@ -25,8 +43,11 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
+  --color-faint: var(--faint);
   --color-line: var(--line);
+  --color-line-2: var(--line-2);
   --color-black: var(--black);
   --color-red: var(--red);
   --color-red-ink: var(--red-ink);
@@ -37,17 +58,47 @@
   --color-warn-soft: var(--warn-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
-  --font-sans: var(--font-noto-kr), system-ui, sans-serif;
-  --font-num: var(--font-geist), var(--font-noto-kr), system-ui, sans-serif;
+  --color-paper: var(--paper);
+  --color-cream: var(--cream);
+  --color-paper-ink: var(--paper-ink);
+  --color-paper-ink-2: var(--paper-ink-2);
+  --color-paper-muted: var(--paper-muted);
+  --color-paper-line: var(--paper-line);
+  --color-stamp-green: var(--stamp-green);
+  --color-stamp-red: var(--stamp-red);
+  --color-stamp-amber: var(--stamp-amber);
+
+  --font-sans: var(--font-plex-kr), system-ui, sans-serif;            /* 본문·표·뉴스 요약 */
+  --font-display: var(--font-anton), var(--font-black-han), sans-serif; /* 큰 제목 (영문 Anton, 한글 검은고딕) */
+  --font-han: var(--font-black-han), sans-serif;                      /* 한글 제목 */
+  --font-label: var(--font-barlow), var(--font-plex-kr), sans-serif;  /* 숫자·라벨 */
 }
+
+html { color-scheme: dark; }
 
 body {
   background: var(--bg);
   color: var(--ink);
 }
 
-/* 숫자 자리 맞춤 */
+/* 숫자 자리 맞춤 (라벨용 좁은 글꼴) */
 .tabular {
-  font-family: var(--font-num);
+  font-family: var(--font-label);
   font-variant-numeric: tabular-nums;
+}
+
+/* 세로 줄무늬 띠 (맨 위·맨 아래) */
+.stripe-band {
+  height: 10px;
+  background: repeating-linear-gradient(90deg, var(--red) 0 28px, var(--black) 28px 56px);
+}
+
+/* 응원 구호 흐르는 띠 */
+@keyframes coro {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.coro { animation: coro 28s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .coro { animation: none; }
 }

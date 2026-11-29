@@ -76,3 +76,27 @@ export const TOPIC: Record<string, string> = {
 export const SOURCE: Record<string, string> = {
   transfermarkt: "Transfermarkt", football_data: "football-data.org", understat: "Understat", rss: "뉴스",
 };
+
+// 디자인(Rossonero) 용 이탈리아어 표기·포지션 약어
+export const COMPETITION_IT: Record<string, string> = {
+  SA: "Serie A", EL: "Europa League", CI: "Coppa Italia", CL: "Champions League",
+  UCL3: "Conference League", SCI: "Supercoppa Italiana",
+};
+
+export const STAGE_IT: Record<string, string> = {
+  "Group Stage": "Fase campionato", "League phase": "Fase campionato", "Knockout round play-offs": "Spareggi",
+  "Round of 32": "Sedicesimi", "Round of 16": "Ottavi", "Quarter-Finals": "Quarti", "Semi-Finals": "Semifinale", Final: "Finale",
+};
+
+export const POSITION_ABBR: Record<string, string> = {
+  Goalkeeper: "GK", "Centre-Back": "CB", "Left-Back": "LB", "Right-Back": "RB",
+  "Defensive Midfield": "CDM", "Central Midfield": "CM", "Attacking Midfield": "CAM",
+  "Left Midfield": "LM", "Right Midfield": "RM", "Left Winger": "LW", "Right Winger": "RW",
+  "Centre-Forward": "ST", "Second Striker": "SS",
+};
+
+/** '13라운드' 또는 '16강' */
+export function roundLabel(m: { matchday: number | null; stage: string | null }): string {
+  if (m.matchday) return `${m.matchday}라운드`;
+  return m.stage ? STAGE[m.stage] ?? m.stage : "";
+}

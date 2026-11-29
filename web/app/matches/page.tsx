@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
 import { getMatches, getSeason, getStandings, MILAN_FD_ID, type Match } from "@/lib/data";
 import { kstDateTime, plainDate } from "@/lib/format";
-import { COMPETITION } from "@/lib/labels";
-import { roundLabel } from "@/components/dashboard/next-match";
-import { Badge, Card, Empty, ResultBadge } from "@/components/ui";
+import { COMPETITION, roundLabel } from "@/lib/labels";
+import { Badge, Card, Container, Empty, ResultBadge, SectionLabel } from "@/components/ui";
 
-export const metadata: Metadata = { title: "경기" };
+export const metadata: Metadata = { title: "경기 데이터" };
 
 const monthFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long" });
 
@@ -21,11 +20,10 @@ export default async function MatchesPage() {
   const counts = Object.entries(matches.reduce<Record<string, number>>((acc, m) => ({ ...acc, [m.competition_code]: (acc[m.competition_code] ?? 0) + 1 }), {}));
 
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight">경기 <span className="text-base font-normal text-muted">{season}-{String(season + 1).slice(2)} 시즌</span></h1>
-        <p className="mt-1 text-sm text-muted">{counts.map(([c, n]) => `${COMPETITION[c] ?? c} ${n}`).join(" · ")}</p>
-      </div>
+    <Container className="flex flex-col gap-6 pb-[72px] pt-10">
+      <h1 className="sr-only">경기 데이터</h1>
+      <SectionLabel title="PARTITE" tone="red"
+        sub={`${season}-${String(season + 1).slice(2)} 시즌 · ${counts.map(([c, n]) => `${COMPETITION[c] ?? c} ${n}`).join(" · ")}`} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card title="일정·결과">
@@ -33,7 +31,7 @@ export default async function MatchesPage() {
             <div className="flex flex-col gap-5">
               {[...months].map(([month, list]) => (
                 <section key={month}>
-                  <h3 className="mb-2 text-xs font-bold text-muted">{month}</h3>
+                  <h3 className="mb-2 font-label text-[15px] font-semibold text-muted">{month}</h3>
                   <ul className="divide-y divide-line rounded-lg border border-line">
                     {list.map((m) => <MatchRow key={m.id} m={m} />)}
                   </ul>
@@ -68,7 +66,7 @@ export default async function MatchesPage() {
           )}
         </Card>
       </div>
-    </div>
+    </Container>
   );
 }
 
@@ -90,7 +88,7 @@ function MatchRow({ m }: { m: Match }) {
       <div className="flex shrink-0 items-center gap-2">
         {finished ? (
           <>
-            <span className="tabular font-bold">{m.milan_goals}:{m.opponent_goals}</span>
+            <span className="font-display text-xl leading-none">{m.milan_goals}:{m.opponent_goals}</span>
             <ResultBadge result={m.result} />
           </>
         ) : m.status === "POSTPONED" ? <Badge tone="warn">연기</Badge> : <span className="text-xs text-muted">예정</span>}

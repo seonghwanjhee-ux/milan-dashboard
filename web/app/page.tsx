@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { getCurrentAbsences, getMatchOverview, getNews, getSeason, getSquad, getStandings } from "@/lib/data";
-import { KpiCards } from "@/components/dashboard/kpi";
 import { NewsFeed } from "@/components/dashboard/news-feed";
-import { NextMatchCard } from "@/components/dashboard/next-match";
 import { AbsenceList, ContractTimeline } from "@/components/dashboard/panels";
-import { SquadTable } from "@/components/dashboard/squad-table";
-import { Card, Empty } from "@/components/ui";
+import { Coro, Hero } from "@/components/home/hero";
+import { pickFeatured, StickerCard } from "@/components/home/rosa";
+import { Tabellone } from "@/components/home/tabellone";
+import { Container, SectionLabel } from "@/components/ui";
 
-export default async function DashboardPage() {
+const more = "font-label text-[15px] font-semibold text-muted hover:text-ink";
+
+export default async function HomePage() {
   const season = await getSeason();
   const [overview, standings, squad, absences, news] = await Promise.all([
     getMatchOverview(season), getStandings(season), getSquad(season), getCurrentAbsences(), getNews(30),
@@ -15,35 +17,37 @@ export default async function DashboardPage() {
   // 다음 경기 날짜까지 복귀하지 못하는 결장자. 복귀 예상일은 유럽 날짜라 KST가 아닌 UTC 날짜와 비교
   const kickoffDay = overview.next?.kickoff_at.slice(0, 10);
   const missing = absences.filter((a) => !a.until_on || !kickoffDay || a.until_on > kickoffDay).length;
+  const featured = pickFeatured(squad);
 
   return (
-    <div className="flex flex-col gap-5">
-      <h1 className="sr-only">AC밀란 대시보드</h1>
+    <>
+      <Hero next={overview.next} missing={missing} recent={overview.recent} daysToNext={overview.daysToNext} />
+      <Coro />
+      <Container className="flex flex-col gap-14 pb-[72px] pt-12">
+        <Tabellone standings={standings} overview={overview} />
 
-      <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
-        <NextMatchCard next={overview.next} recent={overview.recent} missingCount={missing} />
-        <KpiCards standings={standings} overview={overview} />
-      </div>
+        <section id="rosa" className="flex flex-col gap-[18px]">
+          <SectionLabel title="LA ROSA" tone="red" sub="많이 뛴 선수와 지금 눈여겨볼 선수"
+            action={<Link href="/players" className={more}>전체 스쿼드 →</Link>} />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-5">
+            {featured.map((p, i) => <StickerCard key={p.id} p={p} index={i} season={season} />)}
+          </div>
+          <p className="text-[13px] text-faint">
+            숫자는 이번 시즌 전 대회 합계예요. 카드 왼쪽 위 번호는 앨범 번호처럼 매긴 순서이고, 선수 사진·엠블럼은 초상권·상표권 때문에 비워 뒀어요.
+          </p>
+        </section>
 
-      <Card title={`스쿼드 현황 · ${season}-${String(season + 1).slice(2)}`}>
-        <SquadTable players={squad} />
-      </Card>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <AbsenceList absences={absences} />
+          <ContractTimeline players={squad} />
+        </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card title="경기별 xG 득 vs 실" className="h-full">
-          <Empty title="xG 데이터 점검 중">
-            xG 소스인 Understat이 11월 초부터 사이트 점검 중입니다. 복구되면 시즌 전체 경기를 자동으로 채워 이 자리에 차트로 보여줍니다.
-          </Empty>
-        </Card>
-        <AbsenceList absences={absences} />
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        <ContractTimeline players={squad} />
-        <Card title="뉴스" action={<Link href="/news" className="text-xs text-muted hover:text-ink">전체 보기 →</Link>} className="h-full">
-          <NewsFeed items={news} limit={6} compact />
-        </Card>
-      </div>
-    </div>
+        <section id="notizie" className="flex flex-col gap-[18px]">
+          <SectionLabel title="NOTIZIE" sub="이탈리아 현지 뉴스, 한국어 3줄 요약"
+            action={<Link href="/news" className={more}>전체 뉴스 →</Link>} />
+          <NewsFeed items={news} limit={4} compact />
+        </section>
+      </Container>
+    </>
   );
 }

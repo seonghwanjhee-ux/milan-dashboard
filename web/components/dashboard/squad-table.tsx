@@ -80,7 +80,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
         <div className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface-2 p-0.5" role="tablist" aria-label="대회">
           {[TOTAL, ...comps].map((c) => (
             <button key={c} type="button" role="tab" aria-selected={comp === c} onClick={() => setComp(c)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-surface font-semibold text-ink shadow-sm" : "text-muted hover:text-ink"}`}>
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
               {c !== TOTAL && <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[c] }} />}
               {c === TOTAL ? "총계" : COMPETITION[c] ?? c}
             </button>
@@ -89,7 +89,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="포지션 필터">
           {FILTERS.map((f) => (
             <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-              className={`rounded-md border px-2.5 py-1 text-sm ${filter === f ? "border-black bg-black text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
+              className={`rounded-md border px-2.5 py-1 text-sm ${filter === f ? "border-red bg-red text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
               {f === "ALL" ? "전체" : POSITION_GROUP[f]}
               <span className="ml-1 text-xs opacity-60">{f === "ALL" ? players.length : players.filter((p) => p.position_group === f).length}</span>
             </button>

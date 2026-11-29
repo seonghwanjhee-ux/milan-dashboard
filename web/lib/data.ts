@@ -75,6 +75,7 @@ export type SquadPlayer = {
   birth_date: string | null;
   nationality: string | null;
   contract_until: string | null;
+  age: number | null;
   /** 대회 코드(SA·EL·CI…) → 이번 시즌 기록. 기록이 없는 대회는 빠짐 */
   statsByComp: Record<string, SeasonStats>;
   /** 대회별 합. 대회별 합 = Transfermarkt 전체 대회 기록임을 수집 때 확인함 */
@@ -143,7 +144,20 @@ export type MatchOverview = {
   xgAgainst: number | null;
   goalsFor: number;
   goalsAgainst: number;
+  /** 다음 경기까지 남은 날 (KST 날짜 기준, 오늘이면 0) */
+  daysToNext: number | null;
+  /** 세리에A 끝난 경기 xG (최근 8경기, Understat 복구 전에는 빈 배열) */
+  xgSeries: { label: string; opponent: string; xgFor: number; xgAgainst: number }[];
 };
+
+function ageOn(birth: string | null, now: Date): number | null {
+  if (!birth) return null;
+  const [y, m, d] = birth.split("-").map(Number);
+  const before = now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d);
+  return now.getUTCFullYear() - y - (before ? 1 : 0);
+}
+
+const kstDay = (ms: number) => Math.floor((ms + 9 * 3600_000) / 86_400_000);
 
 export async function getMatchOverview(season: number): Promise<MatchOverview> {
   "use cache";
@@ -164,6 +178,11 @@ export async function getMatchOverview(season: number): Promise<MatchOverview> {
     xgAgainst: withXg.length ? withXg.reduce((s, m) => s + Number(m.xg_against), 0) : null,
     goalsFor: league.reduce((s, m) => s + (m.milan_goals ?? 0), 0),
     goalsAgainst: league.reduce((s, m) => s + (m.opponent_goals ?? 0), 0),
+    daysToNext: next ? kstDay(new Date(next.kickoff_at).getTime()) - kstDay(Date.now()) : null,
+    xgSeries: withXg.slice(-8).map((m) => ({
+      label: m.matchday ? `G${m.matchday}` : "", opponent: m.opponent_name,
+      xgFor: Number(m.xg_for), xgAgainst: Number(m.xg_against),
+    })),
   };
 }
 
@@ -194,7 +213,7 @@ export async function getStandings(season: number): Promise<Standings> {
   return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
 }
 
-type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur"> & {
+type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur" | "age"> & {
   player_season_stats: (SeasonStats & { competition_code: string })[];
   player_season_xg: NonNullable<SquadPlayer["xg"]>[];
   absences: NonNullable<SquadPlayer["absence"]>[];
@@ -218,8 +237,10 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
     .limit(1, { referencedTable: "market_values" })
     .order("shirt_number", { ascending: true, nullsFirst: false }), "스쿼드") as SquadRow[];
 
+  const now = new Date();
   return rows.map(({ player_season_stats, player_season_xg, absences, market_values, ...p }) => ({
     ...p,
+    age: ageOn(p.birth_date, now),
     statsByComp: Object.fromEntries(player_season_stats.map(({ competition_code, ...s }) => [competition_code, s])),
     total: sumStats(player_season_stats),
     xg: player_season_xg[0] ?? null,

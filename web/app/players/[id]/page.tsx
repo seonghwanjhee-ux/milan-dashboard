@@ -5,13 +5,13 @@ import { Suspense } from "react";
 import { getPlayer, getSeason, getSquadIds, sumStats, type PlayerDetail } from "@/lib/data";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { age, euro, num, plainDate } from "@/lib/format";
-import { COMPETITION, injuryKo, POSITION, POSITION_GROUP } from "@/lib/labels";
+import { COMPETITION, injuryKo, POSITION, POSITION_ABBR, POSITION_GROUP } from "@/lib/labels";
 import { yellowWarnings } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { MatchLog } from "@/components/charts/match-log";
-import { PlayerAvatar } from "@/components/brand";
-import { Badge, Card, Empty } from "@/components/ui";
+import { CrestSlot } from "@/components/brand";
+import { Badge, Card, Container, Empty, Stamp } from "@/components/ui";
 
 export async function generateStaticParams() {
   return (await getSquadIds()).map((id) => ({ id: String(id) }));
@@ -19,7 +19,7 @@ export async function generateStaticParams() {
 
 export default function PlayerPage(props: PageProps<"/players/[id]">) {
   return (
-    <Suspense fallback={<p className="py-20 text-center text-sm text-muted">불러오는 중…</p>}>
+    <Suspense fallback={<p className="py-24 text-center font-label text-lg text-muted">불러오는 중…</p>}>
       <PlayerContent params={props.params} />
     </Suspense>
   );
@@ -50,23 +50,32 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
   const latestValue = p.market_values.at(-1);
 
   return (
-    <div className="flex flex-col gap-5">
-      <Link href="/players" className="text-sm text-muted hover:text-ink">← 선수 목록</Link>
+    <Container className="flex flex-col gap-6 pb-[72px] pt-8">
+      <Link href="/players" className="font-label text-[15px] font-semibold text-muted hover:text-ink">← 스쿼드</Link>
 
-      <section className="flex flex-col gap-4 rounded-xl bg-black p-5 text-white sm:flex-row sm:items-center">
-        <PlayerAvatar name={p.name} size={64} />
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-white/60">
-            <span className="tabular">{p.shirt_number ?? "-"}</span> · {p.position ? POSITION[p.position] ?? p.position : "—"}
-            {!p.in_squad && " · 1군 아님"}
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight">{p.name_ko ?? p.name}</h1>
-          {p.name_ko && <p className="text-sm text-white/60">{p.name}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {current ? (
-            <Badge tone="bad">{current.kind === "suspension" ? "징계" : "부상"} · {current.until_on ? `${plainDate(current.until_on, false)} 복귀 예정` : "복귀일 미정"}</Badge>
-          ) : <Badge tone="good">출전 가능</Badge>}
+      <section className="relative overflow-hidden rounded-xl bg-red text-white">
+        <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[44%] sm:block"
+          style={{ background: "repeating-linear-gradient(90deg, var(--black) 0 48px, transparent 48px 96px)", clipPath: "polygon(18% 0, 100% 0, 100% 100%, 0 100%)", opacity: 0.85 }} />
+        <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 22% 40%, rgba(255,255,255,0.18), rgba(255,255,255,0) 55%)" }} />
+        <div className="relative flex flex-wrap items-end gap-x-6 gap-y-4 p-6 sm:p-8">
+          <span className="font-display text-[clamp(72px,12vw,128px)] leading-[0.85]">{p.shirt_number ?? "–"}</span>
+          <div className="min-w-0 flex-[1_1_260px]">
+            <p className="font-label text-lg font-semibold text-white/80">
+              {p.position ? `${POSITION_ABBR[p.position] ?? ""} · ${POSITION[p.position] ?? p.position}` : "—"}
+              {playerAge != null && ` · ${playerAge}세`}
+              {!p.in_squad && " · 1군 아님"}
+            </p>
+            <h1 className="mt-1 font-display text-[clamp(36px,6vw,64px)] leading-[0.95]">{p.name_ko ?? p.name}</h1>
+            {p.name_ko && <p className="mt-1 font-label text-lg text-white/80">{p.name}</p>}
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="rounded-sm bg-cream px-1 py-1">
+              {current ? (
+                <Stamp color="red" tilt={6}>{current.kind === "suspension" ? "징계" : "부상"} · {current.until_on ? `${plainDate(current.until_on, false)} 복귀 예정` : "복귀일 미정"}</Stamp>
+              ) : <Stamp color="green" tilt={-3}>출전 가능</Stamp>}
+            </span>
+            <CrestSlot w={46} h={56} label={"엠블\n럼"} tone="onRed" />
+          </div>
         </div>
       </section>
 
@@ -202,7 +211,7 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
           출처: <a className="underline-offset-2 hover:underline" href={`https://www.transfermarkt.com/-/profil/spieler/${tmId}`} target="_blank" rel="noreferrer">Transfermarkt</a>
         </p>
       )}
-    </div>
+    </Container>
   );
 }
 

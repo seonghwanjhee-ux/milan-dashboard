@@ -5,12 +5,35 @@ import { useState } from "react";
 import type { NewsItem } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
 import { CREDIBILITY, TOPIC } from "@/lib/labels";
-import { Badge, Empty } from "@/components/ui";
+import { Empty, Stamp } from "@/components/ui";
 
 const TOPICS = ["all", "official", "transfer", "injury", "match", "interview"] as const;
 const CREDS = ["all", "official", "reliable", "rumor"] as const;
 /** 기본으로 보여줄 최소 중요도 (1 클릭 유도 ~ 5 공식 영입·장기 부상) */
 const MIN_IMPORTANCE = 3;
+
+/** 신문 도장: 공식 초록, 유력 검정, 루머 빨강 (이적 루머는 VOCI DI MERCATO) */
+function stampOf(n: NewsItem): { text: string; color: "green" | "ink" | "red"; tilt: number } {
+  if (n.credibility === "official") return { text: "UFFICIALE", color: "green", tilt: -3 };
+  if (n.credibility === "reliable") return { text: "ATTENDIBILE", color: "ink", tilt: -1.5 };
+  return { text: n.topics.includes("transfer") ? "VOCI DI MERCATO" : "INDISCREZIONE", color: "red", tilt: 2 };
+}
+
+/** 요약 첫 줄은 제목, 나머지는 본문 */
+function split(summary: string | null, fallback: string): { head: string; body: string } {
+  const lines = (summary ?? "").split("\n").map((l) => l.replace(/^[-•·\s]+/, "").trim()).filter(Boolean);
+  if (lines.length === 0) return { head: fallback, body: "" };
+  return { head: lines[0], body: lines.slice(1).join(" ") };
+}
+
+function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={active}
+      className={`rounded px-3 py-1.5 font-label text-[15px] font-semibold leading-none ${active ? "bg-red text-white" : "border border-line-2 text-muted hover:text-ink"}`}>
+      {children}
+    </button>
+  );
+}
 
 export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[]; limit?: number; compact?: boolean }) {
   const [topic, setTopic] = useState<(typeof TOPICS)[number]>("all");
@@ -19,8 +42,8 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
 
   if (items.length === 0) {
     return (
-      <Empty title="아직 수집된 뉴스가 없습니다">
-        12분마다 공식·공신력 있는 기자 위주로 수집해 한국어로 요약합니다. 기사 전문은 저장하지 않고 요약과 원문 링크만 보여줍니다.
+      <Empty title="아직 수집된 뉴스가 없어요">
+        12분마다 공식·공신력 있는 기자 위주로 수집해 한국어로 요약해요. 기사 전문은 저장하지 않고 요약과 원문 링크만 보여줘요.
       </Empty>
     );
   }
@@ -33,62 +56,61 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
     .slice(0, limit);
 
   return (
-    <div>
+    <div className="flex flex-col gap-3">
       {!compact && (
-        <div className="mb-3 flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="주제 필터">
             {TOPICS.map((t) => (
-              <button key={t} type="button" onClick={() => setTopic(t)} aria-pressed={topic === t}
-                className={`rounded-md border px-2.5 py-1 text-xs ${topic === t ? "border-black bg-black text-white" : "border-line text-muted hover:text-ink"}`}>
-                {t === "all" ? "전체 주제" : TOPIC[t]}
-              </button>
+              <Pill key={t} active={topic === t} onClick={() => setTopic(t)}>{t === "all" ? "전체 주제" : TOPIC[t]}</Pill>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="신뢰도 필터">
             {CREDS.map((c) => (
-              <button key={c} type="button" onClick={() => setCred(c)} aria-pressed={cred === c}
-                className={`rounded-md border px-2.5 py-1 text-xs ${cred === c ? "border-black bg-black text-white" : "border-line text-muted hover:text-ink"}`}>
-                {c === "all" ? "모든 신뢰도" : CREDIBILITY[c].label}
-              </button>
+              <Pill key={c} active={cred === c} onClick={() => setCred(c)}>{c === "all" ? "모든 신뢰도" : CREDIBILITY[c].label}</Pill>
             ))}
-            <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
-              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+            <label className="ml-auto flex items-center gap-1.5 text-[13px] text-muted">
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} className="accent-red" />
               사소한 소식도 보기 ({items.length - important.length})
             </label>
           </div>
         </div>
       )}
-      {shown.length === 0 ? <Empty title="조건에 맞는 기사가 없습니다" /> : (
-        <ul className="divide-y divide-line">
+      {shown.length === 0 ? <Empty title="조건에 맞는 기사가 없어요" /> : (
+        <ul className="rounded-[10px] bg-paper px-4 py-2 text-paper-ink sm:px-6">
           {shown.map((n) => {
-            const c = CREDIBILITY[n.credibility];
+            const st = stampOf(n);
+            const { head, body } = split(n.summary_ko, n.title);
             return (
-              <li key={n.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                  <Badge tone={c.tone}>{c.label}</Badge>
-                  {n.topics.filter((t) => t !== "other").map((t) => <Badge key={t}>{TOPIC[t] ?? t}</Badge>)}
-                  {n.cited_reporter && <span className="font-medium text-ink">{n.cited_reporter}</span>}
-                  <span>{n.cited_reporter ? `· ${n.source_name}` : n.source_name}</span>
-                  <span className="tabular">· {kstDateTime(n.published_at)}</span>
-                </div>
-                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed">{n.summary_ko}</p>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <a href={n.url} target="_blank" rel="noreferrer" className="font-medium text-red-ink hover:underline">
-                    원문 ↗
-                  </a>
-                  {n.related.length > 0 && (
-                    <details className="text-muted">
-                      <summary className="cursor-pointer hover:text-ink">같은 소식 {n.related.length}곳</summary>
-                      <ul className="mt-1 space-y-0.5">
-                        {n.related.map((r) => (
-                          <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">{r.source_name} ↗</a></li>
-                        ))}
-                      </ul>
-                    </details>
+              <li key={n.id} className="flex flex-wrap items-start gap-4 border-b border-paper-line py-[18px] last:border-0">
+                <Stamp color={st.color} tilt={st.tilt}>{st.text}</Stamp>
+                <div className="min-w-0 flex-[1_1_320px]">
+                  <h3 className="font-han text-[22px] leading-[1.3]">{head}</h3>
+                  {body && <p className="mt-1.5 text-[15px] leading-relaxed text-paper-ink-2">{body}</p>}
+                  <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-paper-muted">
+                    {n.cited_reporter && <span className="font-bold text-paper-ink">{n.cited_reporter} ·</span>}
+                    <span>{n.source_name}</span>
+                    <span className="tabular">· {kstDateTime(n.published_at)}</span>
+                    {n.topics.filter((t) => t !== "other" && t !== "official").map((t) => <span key={t}>· {TOPIC[t] ?? t}</span>)}
+                    <span>·</span>
+                    <a href={n.url} target="_blank" rel="noreferrer" className="font-bold text-stamp-red hover:underline">원문 보기</a>
+                  </p>
+                  {(n.related.length > 0 || n.players.length > 0) && (
+                    <div className="mt-1.5 flex flex-wrap items-start gap-x-3 gap-y-1 text-[13px] text-paper-muted">
+                      {n.related.length > 0 && (
+                        <details>
+                          <summary className="cursor-pointer hover:text-paper-ink">같은 소식 {n.related.length}곳</summary>
+                          <ul className="mt-1 space-y-0.5">
+                            {n.related.map((r) => (
+                              <li key={r.url}><a href={r.url} target="_blank" rel="noreferrer" className="hover:text-paper-ink hover:underline">{r.source_name} ↗</a></li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                      {n.players.map((p) => (
+                        <Link key={p.id} href={`/players/${p.id}`} className="hover:text-stamp-red">#{p.name_ko ?? p.name}</Link>
+                      ))}
+                    </div>
                   )}
-                  {n.players.map((p) => (
-                    <Link key={p.id} href={`/players/${p.id}`} className="text-muted hover:text-ink">#{p.name_ko ?? p.name}</Link>
-                  ))}
                 </div>
               </li>
             );

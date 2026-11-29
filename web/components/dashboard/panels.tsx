@@ -52,7 +52,7 @@ export function ContractTimeline({ players }: { players: SquadPlayer[] }) {
           const list = byYear.get(y)!.sort((a, b) => (b.market_value_eur ?? 0) - (a.market_value_eur ?? 0));
           return (
             <li key={y} className="relative">
-              <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-surface ${y === thisYear ? "bg-red" : "bg-black"}`} />
+              <span className={`absolute -left-[27px] top-1 h-3 w-3 rounded-full border-2 border-surface ${y === thisYear ? "bg-red" : "bg-line-2"}`} />
               <p className="tabular text-sm font-bold">
                 {y}년 <span className="font-normal text-muted">· {list.length}명</span>
                 {y === thisYear && <Badge tone="bad" className="ml-2">가장 빠른 만료</Badge>}
@@ -61,7 +61,7 @@ export function ContractTimeline({ players }: { players: SquadPlayer[] }) {
                 {list.map((p) => (
                   <li key={p.id}>
                     <Link href={`/players/${p.id}`} title={`${plainDate(p.contract_until)} 만료 · ${euro(p.market_value_eur)}`}
-                      className="inline-block rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs hover:border-black">
+                      className="inline-block rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs hover:border-red">
                       {p.name_ko ?? p.name}
                     </Link>
                   </li>
