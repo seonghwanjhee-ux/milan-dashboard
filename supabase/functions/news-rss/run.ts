@@ -3,7 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
 import {
   buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
   parseOfficialList, sanitizeCurated, sha256, betterThan,
-  type Curated, type FeedItem, type Reporter, type Source, lineupSlots, matchSquadName,
+  type Curated, type FeedItem, type Reporter, type Source, lineupSlots, matchSquadName, summaryLines,
 } from "./lib.ts";
 
 /** 원문 페이지에서 본문을 뽑아 붙인다 (동시에 4개씩). 유튜브는 영상 설명을 그대로 쓴다. 실패하면 소개글로 요약 */
@@ -23,7 +23,23 @@ async function attachBodies<T extends { source: Pick<Source, "kind">; item: Feed
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 export const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const MAX_PER_RUN = 15;          // 한 번에 Gemini로 보내는 기사 수 (무료 한도 아끼려고 한 번에 묶음)
+const MAX_PER_RUN = 15;          // 한 번 실행에서 요약하는 기사 수
+const GEMINI_BATCH = 5;          // Gemini 한 번 호출에 넣는 기사 수 (많이 묶으면 기사끼리 내용이 섞임)
+
+/** 요약 모델이 "내일 경기"가 어느 경기인지 알 수 있게: 오늘 날짜, 직전·다음 경기 (KST) */
+export async function matchContext(db: SupabaseClient, now = new Date()): Promise<string> {
+  const fmt = (iso: string) => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short" }).format(new Date(iso));
+  const [{ data: last }, { data: next }] = await Promise.all([
+    db.from("matches").select("kickoff_at,competition_name,opponent_name,is_home,milan_goals,opponent_goals")
+      .not("result", "is", null).order("kickoff_at", { ascending: false }).limit(2),
+    db.from("matches").select("kickoff_at,competition_name,opponent_name,is_home")
+      .is("result", null).gte("kickoff_at", new Date(now.getTime() - 3 * 3600_000).toISOString()).order("kickoff_at").limit(2),
+  ]);
+  const lines = [`오늘(KST): ${fmt(now.toISOString())}`];
+  for (const m of last ?? []) lines.push(`지난 경기: ${fmt(m.kickoff_at)} ${m.competition_name} ${m.is_home ? "홈" : "원정"} vs ${m.opponent_name} ${m.milan_goals}:${m.opponent_goals}`);
+  for (const m of next ?? []) lines.push(`다음 경기: ${fmt(m.kickoff_at)} ${m.competition_name} ${m.is_home ? "홈" : "원정"} vs ${m.opponent_name}`);
+  return lines.join("\n");
+}
 const MAX_AGE_HOURS = 72;        // 이보다 오래된 기사는 건너뜀
 const STORY_WINDOW_HOURS = 48;   // 같은 소식으로 묶는 기간
 
@@ -47,6 +63,26 @@ async function fetchText(url: string): Promise<string> {
 const FALLBACK_MODEL = "gemini-3.6-flash";
 const RETRY_DELAYS_MS = [4_000, 12_000];
 const TRANSIENT = new Set([429, 500, 502, 503, 504]);
+
+type PromptItem = { id: number; source: string; item: FeedItem };
+
+/**
+ * 기사 몇 건을 한 번에 요약. 본문이 충분히 긴데 요약이 3줄이 안 되면 그 기사만 따로 한 번 더 요청해
+ * 더 긴 쪽을 쓴다 (모델이 가끔 한 줄만 주는 경우).
+ */
+export async function summarize(apiKey: string, items: PromptItem[], keys: { key: string; title: string }[], context: string): Promise<Curated[]> {
+  const out = await callGemini(apiKey, buildPrompt(items, keys, context));
+  for (const [idx, o] of out.entries()) {
+    const it = items[o.id];
+    const body = it?.item.body ?? "";
+    if (!it || !o.is_milan || body.length < 600 || summaryLines(o.summary_ko ?? "").length >= 3) continue;
+    try {
+      const [again] = await callGemini(apiKey, buildPrompt([{ ...it, id: 0 }], keys, context));
+      if (again && summaryLines(again.summary_ko ?? "").length > summaryLines(o.summary_ko ?? "").length) out[idx] = { ...again, id: o.id };
+    } catch { /* 다시 요청이 실패하면 처음 요약을 쓴다 */ }
+  }
+  return out;
+}
 
 export async function callGemini(apiKey: string, prompt: string): Promise<Curated[]> {
   let lastError: Error | null = null;
@@ -140,12 +176,16 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
   res.bodies = await attachBodies(todo);
-  let curated: Curated[];
+  const context = await matchContext(db);
+  const keys = (recent ?? []).map((r) => ({ key: r.story_key, title: r.title }));
+  const curated: Curated[] = [];
   try {
-    curated = await callGemini(geminiKey, buildPrompt(
-      todo.map((c, i) => ({ id: i, source: c.source.name, item: c.item })),
-      (recent ?? []).map((r) => ({ key: r.story_key, title: r.title })),
-    ));
+    // 기사끼리 내용이 섞이지 않게 작게 나눠 보낸다. id는 todo 전체 기준 번호로 되돌린다
+    for (let i = 0; i < todo.length; i += GEMINI_BATCH) {
+      const chunk = todo.slice(i, i + GEMINI_BATCH);
+      const out = await summarize(geminiKey, chunk.map((c, j) => ({ id: j, source: c.source.name, item: c.item })), keys, context);
+      curated.push(...out.filter((o) => chunk[o.id]).map((o) => ({ ...o, id: o.id + i })));
+    }
   } catch (e) {
     res.errors.push((e as Error).message);
     res.status = "failed";
@@ -223,11 +263,12 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
   res.candidates = list.length;
   res.bodies = await attachBodies(list);
 
-  for (let i = 0; i < list.length; i += 10) {
-    const batch = list.slice(i, i + 10);
+  const context = await matchContext(db);
+  for (let i = 0; i < list.length; i += GEMINI_BATCH) {
+    const batch = list.slice(i, i + GEMINI_BATCH);
     let out: Curated[];
     try {
-      out = await callGemini(geminiKey, buildPrompt(batch.map((b, id) => ({ id, source: b.source.name, item: b.item })), []));
+      out = await summarize(geminiKey, batch.map((b, id) => ({ id, source: b.source.name, item: b.item })), [], context);
     } catch (e) {
       res.errors.push((e as Error).message);
       continue;

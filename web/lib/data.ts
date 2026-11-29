@@ -485,3 +485,20 @@ export async function getMatchDetail(id: number): Promise<MatchDetail | null> {
     players: must(pl, "선수 기록") as unknown as MatchPlayerRow[],
   };
 }
+
+/** 유럽대항전 리그 페이즈 순위 (위키백과). 가장 최근에 받은 날 기준 */
+export type CupStandings = { snapshotDate: string | null; sourceUrl: string | null; table: Omit<StandingRow, "team_fd_id">[] };
+
+export async function getCupStandings(season: number, code = "EL"): Promise<CupStandings> {
+  "use cache";
+  cacheLife("minutes");
+  const latest = must(await supabase.from("cup_standings").select("snapshot_date,source_url")
+    .eq("competition_code", code).eq("season", season).order("snapshot_date", { ascending: false }).limit(1), "대회 순위 날짜") as
+    { snapshot_date: string; source_url: string | null }[];
+  if (!latest[0]) return { snapshotDate: null, sourceUrl: null, table: [] };
+  const rows = must(await supabase.from("cup_standings")
+    .select("position,team_name,played,won,draw,lost,goals_for,goals_against,points")
+    .eq("competition_code", code).eq("season", season).eq("snapshot_date", latest[0].snapshot_date)
+    .order("position"), "대회 순위") as CupStandings["table"];
+  return { snapshotDate: latest[0].snapshot_date, sourceUrl: latest[0].source_url, table: rows };
+}

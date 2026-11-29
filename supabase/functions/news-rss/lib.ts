@@ -315,10 +315,16 @@ export const NAME_KO: Record<string, string> = {
   Bondo: "본도", Saelemaekers: "살레마커스", Pulisic: "풀리시치", Chukwueze: "추쿠에제",
   Hutchinson: "허친슨", Ramos: "곤살루 하무스", Moreira: "모레이라", Camarda: "카마르다",
   Comotto: "코모토", "Alphadjo Cisse": "알파조 시세", Cisse: "시세", "Leão": "레앙", Cardinale: "카디날레", Furlani: "푸를라니", Tare: "타레",
+  Milanello: "밀라넬로", "San Siro": "산 시로", Rossoneri: "로소네리",
 };
 
-export function buildPrompt(items: { id: number; source: string; item: FeedItem }[], recentKeys: { key: string; title: string }[]): string {
-  const rules = `너는 한국 AC밀란 팬을 위한 뉴스 편집자다. 아래 기사들(제목과 소개글만 있음)을 각각 판단해 JSON 배열로만 답한다.
+export function buildPrompt(items: { id: number; source: string; item: FeedItem }[], recentKeys: { key: string; title: string }[],
+  context = ""): string {
+  const rules = `너는 한국 AC밀란 팬을 위한 뉴스 편집자다. 아래 기사들을 하나씩 따로 판단해 JSON 배열로만 답한다.
+
+가장 중요한 규칙: 각 기사는 그 기사의 제목과 본문에 있는 내용만으로 요약한다. 다른 기사의 내용(상대 팀, 숫자, 선수)을 섞지 않는다.
+경기 상대·날짜는 기사에 나온 것만 쓰고, 기사에 "tomorrow", "this weekend", "next game"처럼만 나오면 아래 "현재 상황"의 일정으로 어느 경기인지 판단한다.
+기사에 있는 핵심 숫자(골·도움 수, 금액, 계약 기간, 경기 수 등)는 빠뜨리지 않는다.
 
 필드 규칙:
 - is_milan: AC밀란 1군(남자팀)에 관한 기사면 true. 인테르(Inter Milan) 기사, 밀란이 스치듯 언급만 된 기사는 false.
@@ -352,5 +358,5 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   const list = items.map(({ id, source, item }) =>
     `[id=${id}] (${source})\n제목: ${item.title}\n본문: ${(item.body || item.description).slice(0, 3500) || "(없음)"}`).join("\n\n");
   const names = Object.entries(NAME_KO).map(([en, ko]) => `${en}=${ko}`).join(", ");
-  return `${rules}\n\n이름 표기: ${names}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
+  return `${rules}\n\n현재 상황:\n${context || "(정보 없음)"}\n\n이름 표기: ${names}\n\n최근 48시간 story_key:\n${recent}\n\n기사:\n${list}`;
 }

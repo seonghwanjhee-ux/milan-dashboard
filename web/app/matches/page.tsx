@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { getLineups, getMatches, getSeason, getStandings, getTeams, MILAN_FD_ID, type Lineup, type Match, type Team } from "@/lib/data";
+import { getCupStandings, getLineups, getMatches, getSeason, getStandings, getTeams, MILAN_FD_ID, type Lineup, type Match, type Team } from "@/lib/data";
+import { StandingsTable, TiebreakRules, type Zone } from "@/components/standings-table";
 import { TeamCrest } from "@/components/brand";
 import { kstDateTime, plainDate } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
@@ -14,7 +15,9 @@ const monthFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year
 
 export default async function MatchesPage() {
   const season = await getSeason();
-  const [matches, standings, lineups, teams] = await Promise.all([getMatches(season), getStandings(season), getLineups(season), getTeams()]);
+  const [matches, standings, lineups, teams, el] = await Promise.all([
+    getMatches(season), getStandings(season), getLineups(season), getTeams(), getCupStandings(season, "EL"),
+  ]);
   // 끝난 경기는 실제 선발, 아직 안 한 경기는 예상 선발
   const lineupOf = (m: Match) =>
     lineups.find((l) => l.match_id === m.id && l.kind === "actual") ?? lineups.find((l) => l.match_id === m.id && l.kind === "predicted");
@@ -56,32 +59,70 @@ export default async function MatchesPage() {
           )}
         </Card>
 
-        <Card title="세리에A 순위" action={standings.snapshotDate ? <span className="text-xs text-muted">{plainDate(standings.snapshotDate, false)} 기준</span> : null}>
-          {standings.table.length === 0 ? <Empty title="순위 데이터가 없습니다" /> : (
-            <table className="tabular w-full text-sm">
-              <thead><tr className="border-b border-line text-left text-xs text-muted">
-                <th className="py-2 pr-2 font-medium">#</th><th className="py-2 font-medium">팀</th>
-                <th className="py-2 text-right font-medium">경기</th><th className="py-2 text-right font-medium">득실</th><th className="py-2 text-right font-medium">승점</th>
-              </tr></thead>
-              <tbody>
-                {standings.table.map((r) => {
-                  const milan = r.team_fd_id === MILAN_FD_ID;
-                  return (
-                    <tr key={r.team_fd_id} className={`border-b border-line last:border-0 ${milan ? "bg-red-soft font-bold" : ""}`}>
-                      <td className="py-1.5 pr-2 text-muted">{r.position}</td>
-                      <td className="py-1.5"><span className="flex items-center gap-2"><TeamCrest team={teams[r.team_fd_id]} size={18} />{r.team_name}</span></td>
-                      <td className="py-1.5 text-right">{r.played}</td>
-                      <td className="py-1.5 text-right">{r.goals_for - r.goals_against > 0 ? "+" : ""}{r.goals_for - r.goals_against}</td>
-                      <td className="py-1.5 text-right font-semibold">{r.points}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </Card>
+        <div className="flex min-w-0 flex-col gap-5">
+          <Card title="세리에A 순위" action={standings.snapshotDate ? <span className="text-xs text-muted">{plainDate(standings.snapshotDate, false)} 기준 · football-data.org</span> : null}>
+            {standings.table.length === 0 ? <Empty title="순위 데이터가 없습니다" /> : (
+              <StandingsTable
+                rows={standings.table.map((r) => ({ ...r, crest: teams[r.team_fd_id] ?? null, isMilan: r.team_fd_id === MILAN_FD_ID }))}
+                zones={SA_ZONES}
+                footer={<TiebreakRules><SerieATiebreak /></TiebreakRules>}
+              />
+            )}
+          </Card>
+
+          <Card title="유로파리그 리그 페이즈"
+            action={el.snapshotDate ? <span className="text-xs text-muted">{plainDate(el.snapshotDate, false)} 기준</span> : null}>
+            {el.table.length === 0 ? <Empty title="유로파리그 순위가 아직 없어요" /> : (
+              <StandingsTable
+                rows={el.table.map((r) => ({ ...r, isMilan: r.team_name === "Milan" || r.team_name === "AC Milan" }))}
+                zones={EL_ZONES}
+                footer={
+                  <>
+                    <TiebreakRules><EuropaTiebreak /></TiebreakRules>
+                    <p className="text-xs text-muted">
+                      출처: {el.sourceUrl ? <a href={el.sourceUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">위키백과</a> : "위키백과"} (CC BY-SA) ·
+                      편집자가 경기 뒤 갱신해서 반영이 몇 시간 늦을 수 있어요.
+                    </p>
+                  </>
+                }
+              />
+            )}
+          </Card>
+        </div>
       </div>
     </Container>
+  );
+}
+
+// 순위 구간. 세리에A는 기본 배정(컵 우승팀·유럽 성적에 따라 바뀔 수 있음), 유로파리그는 대회 방식 그대로
+const SA_ZONES: Zone[] = [
+  { from: 1, to: 4, label: "챔피언스리그", color: "var(--info)" },
+  { from: 18, to: 20, label: "강등", color: "var(--red-ink)" },
+];
+const EL_ZONES: Zone[] = [
+  { from: 1, to: 8, label: "16강 직행", color: "var(--good)" },
+  { from: 9, to: 24, label: "플레이오프", color: "var(--warn)" },
+  { from: 25, to: 36, label: "탈락", color: "var(--line-2)" },
+];
+
+function SerieATiebreak() {
+  return (
+    <>
+      <p><b className="text-ink-2">두 팀이 같을 때</b> ① 두 팀 맞대결 승점 → ② 맞대결 득실차 → ③ 전체 득실차 → ④ 전체 득점 → ⑤ 추첨</p>
+      <p><b className="text-ink-2">세 팀 이상 같을 때</b> 같은 팀끼리만 모은 &lsquo;미니 리그&rsquo;로 ① 승점 → ② 득실차 → ③ 전체 득실차 → ④ 전체 득점 → ⑤ 추첨</p>
+      <p><b className="text-ink-2">예외</b> 시즌이 끝났을 때 1위(우승)나 강등이 갈리는 자리에서 승점이 같으면 위 기준 대신 단판 플레이오프(spareggio)를 치러요.</p>
+      <p className="text-xs">2022-23 시즌부터 적용된 규정(이탈리아 언론 보도 기준)이에요. 시즌 중 표는 football-data.org 순위를 그대로 보여줘요.</p>
+    </>
+  );
+}
+
+function EuropaTiebreak() {
+  return (
+    <>
+      <p><b className="text-ink-2">맞대결은 보지 않아요.</b> 승점이 같으면 리그 페이즈 전체 기록으로 ① 득실차 → ② 득점 → ③ 원정 득점 → ④ 승리 수 → ⑤ 원정 승리 수</p>
+      <p><b className="text-ink-2">마지막 8라운드가 끝난 뒤에는</b> 이어서 ⑥ 상대한 팀들의 승점 합 → ⑦ 상대한 팀들의 득실차 합 → ⑧ 상대한 팀들의 득점 합 → ⑨ 징계 점수(경고 1·퇴장 3, 적을수록 위) → ⑩ 클럽 계수</p>
+      <p className="text-xs">7라운드까지는 ⑤까지 같으면 같은 순위로 두고 팀 이름순으로 적어요. UEFA 2025/26 규정(제18조) 기준이에요.</p>
+    </>
   );
 }
 
