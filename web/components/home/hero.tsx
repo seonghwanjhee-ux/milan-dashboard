@@ -32,11 +32,13 @@ export function Hero({ next, missing, recent, daysToNext, teams, background }: {
     <section id="oggi" className="relative overflow-hidden border-b border-line">
       {background && (
         <>
-          <Image src={background.url} alt="" fill priority sizes="100vw" className="object-cover opacity-40" />
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black via-black/85 to-black/40" />
+          {/* 산 시로 사진이 알아보이게: 사진은 진하게, 글자가 있는 왼쪽(모바일은 위·아래)만 어둡게 */}
+          <Image src={background.url} alt="" fill priority sizes="100vw" className="object-cover object-[50%_55%] opacity-80" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/80 via-black/55 to-black/85 md:bg-gradient-to-r md:from-black/95 md:via-black/60 md:to-black/5" />
         </>
       )}
-      <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[46%] md:block"
+      {/* 빨강·검정 줄무늬: 배경 사진이 있으면 반투명으로 겹쳐 사진이 비치게 */}
+      <div aria-hidden className={`absolute inset-y-0 right-0 hidden w-[46%] md:block ${background ? "opacity-40" : ""}`}
         style={{ background: "repeating-linear-gradient(90deg, var(--red) 0 64px, var(--surface) 64px 128px)", clipPath: "polygon(14% 0, 100% 0, 100% 100%, 0 100%)" }} />
       <div className="relative mx-auto flex max-w-[1240px] flex-wrap items-center gap-10 px-4 pb-16 pt-14 sm:px-6">
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-[18px]">
