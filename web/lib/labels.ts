@@ -48,6 +48,7 @@ const INJURY_KEYWORDS: [RegExp, string][] = [
   [/corona|covid/, "코로나19"], [/quarantine/, "격리"], [/influenza|flu\b|fever|cold\b|tonsil|ill|virus|infection/, "질병"],
   [/suspen|red card|yellow card/, "징계"],
   [/cruciate/, "십자인대 부상"], [/meniscus/, "반월판 부상"], [/ligament/, "인대 부상"],
+  [/tendin|tendon/, "건염"], [/fitness|recovery|not fully fit|conditioning/, "컨디션 관리"],
   [/fracture|broken/, "골절"], [/surgery|operation/, "수술"], [/hernia/, "탈장"],
   [/hamstring/, "햄스트링 부상"], [/adductor/, "내전근 부상"], [/groin|pubic|pubalgia/, "사타구니 부상"],
   [/calf/, "종아리 부상"], [/thigh|quadriceps/, "허벅지 부상"], [/achilles/, "아킬레스건 부상"],

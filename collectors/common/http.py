@@ -51,8 +51,12 @@ class HttpClient:
                 log.warning("요청 실패 (%d/%d) %s: %s", attempt + 1, self.max_retries + 1, url, e)
                 continue
 
-            if resp.status_code in (403, 429):
+            # 405는 Transfermarkt가 요청이 많을 때 내는 제한 응답
+            if resp.status_code in (403, 405, 429):
                 raise Blocked(f"HTTP {resp.status_code}: {url}")
+            # 빈 202 = 봇 확인(WAF) 화면. 데이터센터 IP에서 흔하다 — 우회하지 않고 멈춘다
+            if resp.status_code == 202 and not resp.content:
+                raise Blocked(f"봇 확인 화면 (HTTP 202, 빈 응답): {url}")
             if resp.status_code >= 500:
                 last_error = requests.HTTPError(f"HTTP {resp.status_code}: {url}")
                 log.warning("서버 오류 (%d/%d) %s", attempt + 1, self.max_retries + 1, url)

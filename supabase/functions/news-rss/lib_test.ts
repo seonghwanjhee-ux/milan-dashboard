@@ -145,3 +145,15 @@ Deno.test("matchSquadName: 성·전체 이름·악센트 무시", () => {
   assertEquals(matchSquadName("Goncalo Ramos", squad), 3);
   assertEquals(matchSquadName("Leão", squad), null);
 });
+
+Deno.test("sanitizeCurated: 결장 정보는 형식이 맞는 것만, 날짜는 YYYY-MM-DD만", () => {
+  const base = { id: 0, is_milan: true, summary_ko: "a다.", topics: [], cited_reporter: null, is_official_announcement: false,
+    is_speculation: false, importance: 3, story_key: "injury:x" };
+  const k = sanitizeCurated({ ...base, absences: [
+    { player: "Gabbia", kind: "injury", status: "out", reason: "hamstring strain", return_date: "2027-01-10" },
+    { player: "Leão", kind: "injury", status: "out", reason: "knock", return_date: "next week" },
+    { player: "", kind: "injury", status: "out", reason: "x", return_date: null },
+    { player: "Rabiot", kind: "transfer" as "injury", status: "out", reason: "x", return_date: null },
+  ] });
+  assertEquals(k.absences?.map((a) => [a.player, a.return_date]), [["Gabbia", "2027-01-10"], ["Leão", null]]);
+});

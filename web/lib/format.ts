@@ -66,3 +66,19 @@ export function age(birthDate: string | null, now: Date): number | null {
   if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) a -= 1;
   return a;
 }
+
+/**
+ * PL식 주급: 세전 연봉(EUR) × 환율 ÷ 52주 → '£151K'. 프리미어리그 보도처럼 세전 주급으로 표시한다.
+ */
+export function weeklyGbp(grossEur: number | null | undefined, eurToGbp: number | null | undefined): string {
+  if (grossEur == null || !eurToGbp) return "—";
+  const w = (grossEur * eurToGbp) / 52;
+  return w >= 1_000_000 ? `£${trim(w / 1_000_000)}M` : `£${Math.round(w / 1_000)}K`;
+}
+
+/** 원화 금액(억 원 단위로 반올림): 9.25M EUR × 1462 → '약 135억 원' */
+export function krwEok(eur: number | null | undefined, eurToKrw: number | null | undefined): string {
+  if (eur == null || !eurToKrw) return "—";
+  const eok = (eur * eurToKrw) / 1e8;
+  return `약 ${eok >= 10 ? Math.round(eok) : eok.toFixed(1)}억 원`;
+}

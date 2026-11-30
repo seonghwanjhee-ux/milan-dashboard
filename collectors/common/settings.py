@@ -25,6 +25,7 @@ class Settings:
     football_data_api_key: str
     alert_webhook_url: str
     season: int
+    odds_api_key: str = ""
 
     @classmethod
     def load(cls) -> "Settings":
@@ -40,4 +41,5 @@ class Settings:
             football_data_api_key=os.environ.get("FOOTBALL_DATA_API_KEY", "").strip(),
             alert_webhook_url=os.environ.get("ALERT_WEBHOOK_URL", "").strip(),
             season=int(os.environ.get("SEASON") or current_season()),
+            odds_api_key=os.environ.get("ODDS_API_KEY", "").strip(),
         )

@@ -6,3 +6,6 @@ _raw/
 __pycache__/
 node_modules/
 .next/
+
+# 이 PC에서 도는 Transfermarkt 수집 로그
+scripts/local/logs/

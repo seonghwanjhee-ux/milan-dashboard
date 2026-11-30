@@ -16,3 +16,18 @@ def test_current_season_turns_over_in_july():
     assert current_season(datetime(2027, 3, 1, tzinfo=KST)) == 2026
     assert current_season(datetime(2027, 6, 30, tzinfo=KST)) == 2026
     assert current_season(datetime(2027, 7, 1, tzinfo=KST)) == 2027
+
+
+def test_empty_202_is_treated_as_block(monkeypatch):
+    import pytest
+    import requests
+    from collectors.common.http import Blocked, HttpClient
+
+    resp = requests.Response()
+    resp.status_code = 202
+    resp._content = b""
+    resp.url = "https://example.test/"
+    h = HttpClient(delay_sec=0, max_retries=0)
+    monkeypatch.setattr(h.session, "get", lambda *a, **k: resp)
+    with pytest.raises(Blocked):
+        h.get("https://example.test/")

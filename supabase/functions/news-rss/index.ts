@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
     status = r.status;
     items = r.inserted;
     details = { mode: params.get("resummarize") === "1" ? "resummarize" : "collect", fetched: r.fetched,
-      candidates: r.candidates, bodies: r.bodies ?? 0, inserted: r.inserted, shown: r.shown, grouped: r.grouped, lineups: r.lineups ?? 0 };
+      candidates: r.candidates, bodies: r.bodies ?? 0, inserted: r.inserted, shown: r.shown, grouped: r.grouped, lineups: r.lineups ?? 0, absences: r.absences ?? 0 };
     error = r.errors.length ? r.errors.join(" | ").slice(0, 2000) : null;
   } catch (e) {
     error = (e as Error).message.slice(0, 2000);

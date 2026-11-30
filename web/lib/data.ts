@@ -52,6 +52,9 @@ export type Absence = {
   until_on: string | null;
   games_missed: number | null;
   is_current: boolean;
+  /** transfermarkt = 이전 수집분, news = 뉴스 기사에서 뽑은 것 */
+  source?: "transfermarkt" | "news";
+  source_url?: string | null;
 };
 
 export type SeasonStats = {
@@ -103,6 +106,9 @@ export type SquadPlayer = {
   xg: { xg: number | null; xa: number | null } | null;
   absence: Pick<Absence, "kind" | "reason" | "until_on"> | null;
   market_value_eur: number | null;
+  /** 이번 시즌 연봉 추정치 (언론 보도). 세후 = 이탈리아식, 세전 = PL식 주급 환산용 */
+  salary_net_eur: number | null;
+  salary_gross_eur: number | null;
   photo: Photo | null;
 };
 
@@ -233,7 +239,8 @@ export async function getStandings(season: number): Promise<Standings> {
   return { snapshotDate: snapshot_date, matchday, table, milan, positionChange };
 }
 
-type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur" | "age" | "photo"> & {
+type SquadRow = Omit<SquadPlayer, "statsByComp" | "total" | "xg" | "absence" | "market_value_eur" | "age" | "photo" | "salary_net_eur" | "salary_gross_eur"> & {
+  salaries: { net_annual_eur: number | null; gross_annual_eur: number | null }[];
   player_images: PhotoRow;
   player_season_stats: (SeasonStats & { competition_code: string })[];
   player_season_xg: NonNullable<SquadPlayer["xg"]>[];
@@ -250,17 +257,19 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
       player_season_xg(xg,xa),
       absences(kind,reason,until_on),
       market_values(value_eur),
+      salaries(net_annual_eur,gross_annual_eur),
       ${PHOTO_SELECT}`)
     .eq("in_squad", true)
     .eq("player_season_stats.season", season)
     .eq("player_season_xg.season", season).eq("player_season_xg.competition_code", "SA")
     .eq("absences.is_current", true)
+    .eq("salaries.season", season)
     .order("valued_on", { referencedTable: "market_values", ascending: false })
     .limit(1, { referencedTable: "market_values" })
     .order("shirt_number", { ascending: true, nullsFirst: false }), "스쿼드") as unknown as SquadRow[];
 
   const now = new Date();
-  return rows.map(({ player_season_stats, player_season_xg, absences, market_values, player_images, ...p }) => ({
+  return rows.map(({ player_season_stats, player_season_xg, absences, market_values, player_images, salaries, ...p }) => ({
     ...p,
     age: ageOn(p.birth_date, now),
     statsByComp: Object.fromEntries(player_season_stats.map(({ competition_code, ...s }) => [competition_code, s])),
@@ -270,6 +279,8 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
     absence: absences.sort((a, b) => (b.until_on ?? "9999").localeCompare(a.until_on ?? "9999"))[0] ?? null,
     market_value_eur: market_values[0]?.value_eur ?? null,
     photo: toPhoto(player_images),
+    salary_net_eur: salaries[0]?.net_annual_eur ?? null,
+    salary_gross_eur: salaries[0]?.gross_annual_eur ?? null,
   }));
 }
 
@@ -343,7 +354,7 @@ export async function getCurrentAbsences(): Promise<(Absence & { player: { id: n
   "use cache";
   cacheLife("minutes");
   return must(await supabase.from("absences")
-    .select("kind,reason,started_on,until_on,games_missed,is_current,player:players!inner(id,name,name_ko,position_group,in_squad)")
+    .select("kind,reason,started_on,until_on,games_missed,is_current,source,source_url,player:players!inner(id,name,name_ko,position_group,in_squad)")
     .eq("is_current", true).eq("player.in_squad", true)
     .order("until_on", { ascending: true, nullsFirst: false }), "현재 결장") as never;
 }
@@ -562,4 +573,31 @@ export async function getTodayKst(): Promise<number> {
   "use cache";
   cacheLife("minutes");
   return Math.floor((Date.now() + 9 * 3600_000) / 86_400_000);
+}
+
+/** Transfermarkt를 마지막으로 받은 날 (자동 수집이 막혀서, 출전시간·시장가치 등은 이 날짜 기준) */
+export async function getTransfermarktDate(): Promise<string | null> {
+  return (await getLastUpdated()).find((u) => u.source === "transfermarkt")?.finishedAt ?? null;
+}
+
+/** 다음 경기 배당 기반 예상 확률 (밀란 기준 승·무·패, 업체 마진 뺀 중앙값) */
+export type Odds = { win: number; draw: number; loss: number; bookmakers: number; updated_at: string };
+
+export async function getOdds(): Promise<Record<number, Odds>> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("match_odds").select("match_id,win,draw,loss,bookmakers,updated_at"), "배당") as
+    ({ match_id: number } & Odds)[];
+  return Object.fromEntries(rows.map(({ match_id, ...o }) => [match_id, { ...o, win: Number(o.win), draw: Number(o.draw), loss: Number(o.loss) }]));
+}
+
+/** 환율 (ECB 기준, 1 EUR당). 연봉을 PL식 주급(파운드)·원화로 바꿀 때 */
+export type Fx = { GBP: number | null; KRW: number | null; date: string | null };
+
+export async function getFx(): Promise<Fx> {
+  "use cache";
+  cacheLife("hours");
+  const rows = must(await supabase.from("fx_rates").select("currency,rate,rate_date"), "환율") as { currency: string; rate: number; rate_date: string }[];
+  const r = (c: string) => { const x = rows.find((y) => y.currency === c); return x ? Number(x.rate) : null; };
+  return { GBP: r("GBP"), KRW: r("KRW"), date: rows[0]?.rate_date ?? null };
 }

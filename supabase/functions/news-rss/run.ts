@@ -3,7 +3,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
 import {
   buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
   parseOfficialList, sanitizeCurated, sha256, betterThan,
-  type Curated, type FeedItem, type Reporter, type Source, lineupSlots, matchSquadName, summaryLines,
+  type Curated, type FeedItem, type NewsAbsence, type Reporter, type Source, lineupSlots, matchSquadName, summaryLines,
 } from "./lib.ts";
 
 /** 원문 페이지에서 본문을 뽑아 붙인다 (동시에 4개씩). 유튜브는 영상 설명을 그대로 쓴다. 실패하면 소개글로 요약 */
@@ -47,7 +47,7 @@ type Candidate = { source: Source; item: FeedItem; urlHash: string };
 
 export type RunResult = {
   status: "success" | "partial" | "failed";
-  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number; lineups?: number;
+  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number; lineups?: number; absences?: number;
   errors: string[];
 };
 
@@ -193,6 +193,8 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
   }
 
   // 4) 저장: 밀란 기사가 아니어도 기록은 남겨 다시 요약하지 않게 한다 (요약 없음 → 화면에 안 나옴)
+  //    오래된 기사부터 저장해야 결장·라인업에서 나중 소식이 이긴다
+  curated.sort((a, b) => (todo[a.id]?.item.publishedAt ?? "").localeCompare(todo[b.id]?.item.publishedAt ?? ""));
   for (const raw of curated) {
     const c = todo[raw.id];
     if (!c) continue;
@@ -234,7 +236,8 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     res.inserted += 1;
     if (row.is_primary) res.shown += 1;
     if (k.lineup) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
-      source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? []);
+      source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
+    if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: row.published_at, url: row.url }, k.absences, players ?? [], absenceTrusted(k));
     const ids = mentionedPlayers(c.item, players ?? []);
     if (ids.length) await db.from("news_article_players").insert(ids.map((player_id) => ({ article_id: ins.id, player_id })));
   }
@@ -255,7 +258,8 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
     db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
   if (error) throw new Error(error.message);
-  const list = (rows ?? []).map((r) => ({
+  // 오래된 기사부터 처리해야 나중 소식(복귀 등)이 이전 소식을 덮는다
+  const list = [...(rows ?? [])].reverse().map((r) => ({
     id: r.id as number,
     source: (sources ?? []).find((s) => s.id === r.source_id) as Source,
     item: { title: r.title, url: r.url, publishedAt: r.published_at, description: "" } as FeedItem,
@@ -285,7 +289,8 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
       }).eq("id", b.id);
       if (ue) res.errors.push(ue.message); else res.inserted += 1;
       if (k.lineup) await saveLineup(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url,
-        source: sourceLabel(k.cited_reporter, b.source.name) }, k.lineup, players ?? []);
+        source: sourceLabel(k.cited_reporter, b.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
+      if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: b.item.publishedAt, url: b.item.url }, k.absences, players ?? [], absenceTrusted(k));
     }
   }
   return finish(res);
@@ -298,14 +303,17 @@ function sourceLabel(reporter: string | null, source: string): string {
 }
 
 /**
- * 기사 속 예상 라인업을 다음 경기(8일 안)의 predicted 라인업으로 저장.
- * 같은 경기에 더 최근 기사의 예상이 이미 있으면 덮어쓰지 않는다. 이미 끝난 경기는 건드리지 않는다.
+ * 기사 속 라인업을 다음 경기(8일 안)에 저장.
+ * - 예상(predicted): 같은 경기에 더 최근 기사의 예상이 이미 있으면 덮어쓰지 않는다.
+ * - 구단 공식 발표(official): 실제 선발(actual)로 저장. Transfermarkt 실제 선발(선수 위치까지 있음)이 있으면 그대로 둔다.
+ * 이미 끝난 경기는 건드리지 않는다.
  */
 async function saveLineup(
   db: SupabaseClient, res: RunResult,
   article: { id: number; published_at: string; url: string; source: string },
   lineup: { formation: string; players: string[] },
   players: { id: number; name: string; shirt_number: number | null }[],
+  official = false,
 ): Promise<void> {
   const slots = lineupSlots(lineup.formation, lineup.players);
   if (!slots) return;
@@ -316,18 +324,74 @@ async function saveLineup(
     .order("kickoff_at", { ascending: true }).limit(1);
   const match = next?.[0];
   if (!match) return;
-  const { data: prev } = await db.from("match_lineups").select("updated_at").eq("match_id", match.id).eq("kind", "predicted").maybeSingle();
-  if (prev && new Date(prev.updated_at).getTime() > published) return;
+  const kind = official ? "actual" : "predicted";
+  const { data: prev } = await db.from("match_lineups").select("updated_at,source_name").eq("match_id", match.id).eq("kind", kind).maybeSingle();
+  if (prev && (prev.source_name === "Transfermarkt" || new Date(prev.updated_at).getTime() > published)) return;
   const rows = slots.map((s) => {
     const id = matchSquadName(s.name, players);
     return { player_id: id, name: s.name, shirt: players.find((p) => p.id === id)?.shirt_number ?? null, x: s.x, y: s.y, captain: false };
   });
   const { error } = await db.from("match_lineups").upsert({
-    match_id: match.id, kind: "predicted", formation: lineup.formation, players: rows,
+    match_id: match.id, kind, formation: lineup.formation, players: rows,
     source_name: article.source, source_url: article.url, article_id: article.id, updated_at: article.published_at,
   }, { onConflict: "match_id,kind" });
-  if (error) res.errors.push(`예상 라인업 저장 실패: ${error.message}`);
-  else res.lineups = (res.lineups ?? 0) + 1;
+  if (error) { res.errors.push(`라인업 저장 실패: ${error.message}`); return; }
+  res.lineups = (res.lineups ?? 0) + 1;
+  // 선발(예상·공식)에 이름이 오른 선수는 뛸 수 있는 상태 → 그 기사보다 먼저 뉴스로 잡힌 결장은 끝낸다
+  const ids = rows.map((r) => r.player_id).filter((x): x is number => !!x);
+  if (ids.length) {
+    await db.from("absences").update({ is_current: false }).in("player_id", ids).eq("is_current", true)
+      .eq("source", "news").lte("started_on", article.published_at.slice(0, 10));
+  }
+}
+
+/** 결장(out)을 새로 만들 만큼 믿을 기사: 부상 기사이거나 구단 공식 발표 */
+function absenceTrusted(k: Curated): boolean {
+  return k.is_official_announcement || k.story_key.startsWith("injury:") || k.topics.includes("injury") && !k.story_key.startsWith("lineup:") && !k.story_key.startsWith("preview:");
+}
+
+/**
+ * 기사에 사실로 나온 부상·징계를 결장 목록에 반영 (루머 기사는 부르지 않는다).
+ * - out : 그 선수의 현재 결장 기록이 없으면 새로 만든다 (source=news). 있으면 복귀 예정일만 더 최근 기사 기준으로 고친다.
+ * - back: 그 선수의 현재 결장 기록을 끝난 것으로 표시한다.
+ */
+async function saveAbsences(
+  db: SupabaseClient, res: RunResult, article: { published_at: string; url: string },
+  list: NewsAbsence[], players: { id: number; name: string }[], trusted: boolean,
+): Promise<void> {
+  const day = article.published_at.slice(0, 10);
+  // 모델이 연도를 틀리게 계산할 때가 있다 (예: 2025-12-07). 기사 날짜보다 이르면 기사 연도로 고치고, 그래도 이르면 버린다
+  const fixDate = (d: string | null): string | null => {
+    if (!d || d >= day) return d;
+    const sameYear = `${day.slice(0, 4)}${d.slice(4)}`;
+    return sameYear >= day ? sameYear : null;
+  };
+  for (const raw of list) {
+    const a = { ...raw, return_date: fixDate(raw.return_date) };
+    const pid = matchSquadName(a.player, players);
+    if (!pid) continue;
+    const { data: cur } = await db.from("absences").select("id,kind,updated_at").eq("player_id", pid).eq("is_current", true);
+    if (a.status === "back") {
+      // 기사보다 나중에 갱신된 결장 기록은 건드리지 않는다 (예: 복귀 뒤 다시 다친 경우)
+      const stale = (cur ?? []).filter((c) => new Date(c.updated_at) <= new Date(article.published_at)).map((c) => c.id);
+      if (stale.length) await db.from("absences").update({ is_current: false }).in("id", stale);
+      continue;
+    }
+    if (!trusted) continue;  // 예상 라인업·프리뷰 기사의 결장 언급은 복귀(back)만 반영
+    const same = (cur ?? []).find((c) => c.kind === a.kind);
+    if (same) {
+      if (a.return_date && new Date(same.updated_at) <= new Date(article.published_at)) {
+        await db.from("absences").update({ until_on: a.return_date }).eq("id", same.id);
+      }
+      continue;
+    }
+    const { error } = await db.from("absences").upsert({
+      player_id: pid, kind: a.kind, reason: a.reason, started_on: day, until_on: a.return_date,
+      is_current: true, source: "news", source_url: article.url,
+    }, { onConflict: "player_id,kind,started_on", ignoreDuplicates: true });
+    if (error) res.errors.push(`결장 저장 실패: ${error.message}`);
+    else res.absences = (res.absences ?? 0) + 1;
+  }
 }
 
 function credibilityTier(a: { cited_reporter: string | null; source_id: number }, sources: Source[], reporters: Reporter[]): number | null {

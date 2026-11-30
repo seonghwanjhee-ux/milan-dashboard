@@ -4,14 +4,14 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { SeasonStats, SquadPlayer } from "@/lib/data";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
-import { euro, num, plainDate } from "@/lib/format";
+import { euro, num, plainDate, weeklyGbp } from "@/lib/format";
 import { COMPETITION, POSITION, POSITION_GROUP } from "@/lib/labels";
 import { playerStatus } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { PlayerAvatar } from "@/components/brand";
 import { Badge } from "@/components/ui";
 
-type SortKey = "position" | "apps" | "minutes" | "goals" | "assists" | "xg" | "value" | "contract";
+type SortKey = "position" | "apps" | "minutes" | "goals" | "assists" | "xg" | "value" | "salary" | "contract";
 const GROUP_ORDER = { GK: 0, DF: 1, MF: 2, FW: 3 } as const;
 const FILTERS = ["ALL", "GK", "DF", "MF", "FW"] as const;
 const TOTAL = "TOTAL";
@@ -32,6 +32,7 @@ function sorter(key: SortKey, comp: string): (p: SquadPlayer) => number | string
     case "assists": return (p) => (s(p)?.assists ?? -1) * 1000 + (s(p)?.goals ?? 0);
     case "xg": return (p) => p.xg?.xg ?? -1;
     case "value": return (p) => p.market_value_eur ?? -1;
+    case "salary": return (p) => p.salary_net_eur ?? -1;
     case "contract": return (p) => p.contract_until ?? "9999";
   }
 }
@@ -51,7 +52,7 @@ function SortHeader({ k, sort, onToggle, children, className = "" }: {
   );
 }
 
-export function SquadTable({ players }: { players: SquadPlayer[] }) {
+export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadPlayer[]; minutesAsOf?: string | null; eurToGbp?: number | null }) {
   const comps = useMemo(() => sortComps([...new Set(players.flatMap((p) => Object.keys(p.statsByComp)))]), [players]);
   const [comp, setComp] = useState<string>(TOTAL);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
@@ -98,7 +99,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
       </div>
 
       <div className="-mx-4 overflow-x-auto sm:mx-0">
-        <table className="w-full min-w-[860px] border-collapse text-sm">
+        <table className="w-full min-w-[940px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-line text-left text-xs text-muted">
               <SortHeader {...th} k="position" className="sticky left-0 bg-surface">선수</SortHeader>
@@ -107,6 +108,7 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
               <SortHeader {...th} k="goals" className="text-right">골 / 도움</SortHeader>
               {showXg && <SortHeader {...th} k="xg" className="text-right">xG / xA</SortHeader>}
               <SortHeader {...th} k="value" className="text-right">시장가치</SortHeader>
+              <SortHeader {...th} k="salary" className="text-right">연봉(세후)</SortHeader>
               <SortHeader {...th} k="contract">계약 만료</SortHeader>
               <th className="px-3 py-2 font-medium">상태</th>
             </tr>
@@ -141,6 +143,10 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
                   <td className="tabular px-3 py-2 text-right">{s ? `${s.goals} / ${s.assists}` : "—"}</td>
                   {showXg && <td className="tabular px-3 py-2 text-right text-muted">{p.xg?.xg != null ? `${num(p.xg.xg, 2)} / ${num(p.xg.xa, 2)}` : "—"}</td>}
                   <td className="tabular px-3 py-2 text-right font-medium">{euro(p.market_value_eur)}</td>
+                  <td className="tabular px-3 py-2 text-right text-ink-2">
+                    {euro(p.salary_net_eur)}
+                    {p.salary_gross_eur != null && eurToGbp && <span className="block text-[11px] text-muted" title="PL식: 세전 연봉 ÷ 52주, 파운드 환산">주급 {weeklyGbp(p.salary_gross_eur, eurToGbp)}</span>}
+                  </td>
                   <td className="tabular px-3 py-2">{plainDate(p.contract_until)}</td>
                   <td className="px-3 py-2">
                     <Badge tone={st.tone}>{st.label}</Badge>
@@ -156,7 +162,8 @@ export function SquadTable({ players }: { players: SquadPlayer[] }) {
         {comp === TOTAL
           ? <>총계 = {comps.map((c) => COMPETITION[c] ?? c).join(" + ")}. 출전시간 아래 막대는 대회별 비율입니다.</>
           : <>{COMPETITION[comp] ?? comp} 기록만 표시합니다.</>}
-        {" "}출처 Transfermarkt.
+        {" "}출장·골·도움·카드는 위키백과(하루 4번 갱신), 출전시간·시장가치·계약은 Transfermarkt
+        {minutesAsOf ? ` ${minutesAsOf} 기준` : ""}(자동 수집이 막혀 지금은 갱신이 멈춰 있어요). 연봉은 Calcio e Finanza 추정치(세후·보너스 제외), 아래 작은 글씨는 프리미어리그식 주급(세전 연봉 ÷ 52주, ECB 환율로 파운드 환산).
         {showXg && !hasXg && " xG·xA는 Understat 복구 후 표시됩니다."}
         {!showXg && " xG·xA는 세리에A 탭에서만 볼 수 있습니다 (Understat은 리그만 제공)."}
       </p>

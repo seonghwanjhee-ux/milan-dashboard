@@ -21,9 +21,13 @@ export type Curated = {
   is_speculation: boolean;
   importance: number;
   story_key: string;
-  /** 기사에 밀란 선발 11명(예상·발표)이 다 나올 때만 */
-  lineup?: { formation: string; players: string[] } | null;
+  /** 기사에 밀란 선발 11명(예상·발표)이 다 나올 때만. is_official = 구단이 발표한 실제 선발 */
+  lineup?: { formation: string; players: string[]; is_official?: boolean } | null;
+  /** 기사에 사실로 나온 밀란 선수 부상·징계·복귀 */
+  absences?: NewsAbsence[] | null;
 };
+
+export type NewsAbsence = { player: string; kind: "injury" | "suspension"; status: "out" | "back"; reason: string; return_date: string | null };
 
 export const TOPICS = ["transfer", "injury", "match", "interview", "official", "other"] as const;
 const MILAN = /\bmilan\b|rossoneri|milanello|\bac\s?milan\b/i;
@@ -262,8 +266,14 @@ export function sanitizeCurated(c: Curated): Curated {
     story_key: key || `item-${c.id}`,
     cited_reporter: c.cited_reporter?.trim() || null,
     lineup: c.lineup && formationLines(c.lineup.formation ?? "") && (c.lineup.players ?? []).filter(Boolean).length === 11
-      ? { formation: (c.lineup.formation.match(/\d+(-\d+)+/) ?? [c.lineup.formation])[0], players: c.lineup.players.map((p) => p.trim()) }
+      ? { formation: (c.lineup.formation.match(/\d+(-\d+)+/) ?? [c.lineup.formation])[0], players: c.lineup.players.map((p) => p.trim()),
+          is_official: c.lineup.is_official === true }
       : null,
+    absences: (c.absences ?? []).filter((a) => a && a.player?.trim() && ["injury", "suspension"].includes(a.kind) && ["out", "back"].includes(a.status))
+      .slice(0, 8).map((a) => ({
+        player: a.player.trim(), kind: a.kind, status: a.status, reason: (a.reason || "unknown").trim().slice(0, 80),
+        return_date: /^\d{4}-\d{2}-\d{2}$/.test(a.return_date ?? "") ? a.return_date : null,
+      })),
   };
 }
 
@@ -295,8 +305,20 @@ export const CURATION_SCHEMA = {
       story_key: { type: "string" },
       lineup: {
         type: "object", nullable: true,
-        properties: { formation: { type: "string" }, players: { type: "array", items: { type: "string" } } },
-        required: ["formation", "players"],
+        properties: { formation: { type: "string" }, players: { type: "array", items: { type: "string" } }, is_official: { type: "boolean" } },
+        required: ["formation", "players", "is_official"],
+      },
+      absences: {
+        type: "array", nullable: true,
+        items: {
+          type: "object",
+          properties: {
+            player: { type: "string" }, kind: { type: "string", enum: ["injury", "suspension"] },
+            status: { type: "string", enum: ["out", "back"] }, reason: { type: "string" },
+            return_date: { type: "string", nullable: true },
+          },
+          required: ["player", "kind", "status", "reason", "return_date"],
+        },
       },
     },
     required: ["id", "is_milan", "summary_ko", "topics", "cited_reporter", "is_official_announcement", "is_speculation", "importance", "story_key"],
@@ -351,7 +373,12 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   아래 최근 키 중 "같은 내용"이 있을 때만 그 키를 그대로 쓴다. 애매하면 새 키를 만든다.
 - lineup: 기사에 AC밀란의 예상 선발(또는 발표된 선발) 11명이 모두 나올 때만 채우고, 아니면 null. 상대 팀 라인업은 넣지 않는다.
   formation: "4-2-3-1"처럼 숫자와 하이픈. 기사에 포메이션이 없으면 선수 배치로 판단한다.
-  players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.`;
+  players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.
+  is_official: 구단이 경기 직전 발표한 실제 선발 명단이면 true, 기자의 예상이면 false.
+- absences: 기사에 AC밀란 1군 선수의 부상·징계가 "사실"로 나올 때만 채운다 (없으면 빈 배열). 의심·가능성·루머("doubt", "could miss", "fitness test")는 넣지 않는다.
+  player: 원문 철자의 성. kind: injury(부상·질병) 또는 suspension(징계·경고 누적).
+  status: out(지금 못 뛰는 상태로 확인됨) 또는 back(부상에서 돌아와 팀 훈련 복귀·명단 복귀가 확인됨).
+  reason: 짧은 영어 원인 (예: "hamstring strain", "ankle injury", "red card suspension"). return_date: 기사에 복귀 시점이 날짜나 기간으로 나오면 "현재 상황"의 오늘 날짜로 계산한 YYYY-MM-DD, 없으면 null.`;
   const recent = recentKeys.length
     ? recentKeys.map((r) => `- ${r.key} : ${r.title}`).join("\n")
     : "(없음)";

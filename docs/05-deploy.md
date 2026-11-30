@@ -1,11 +1,22 @@
 # 5단계: 수집기 예약 실행 (Cloud Run Jobs + Cloud Scheduler)
 
-지금은 수집기를 로컬에서 손으로 돌리고 있다. 이 단계를 마치면 하루 5번 자동으로 돈다.
+2026-11-30 배포 완료 (프로젝트 `milan-hub-516301`, 리전 `europe-west8`).
 
-| 작업 | 하는 일 | 예약 (UTC) | KST |
-|---|---|---|---|
-| `milan-frequent` | 일정·결과·순위, 유로파리그 순위, Understat 복구 확인 | `17 */6 * * *` | 03:17 · 09:17 · 15:17 · 21:17 |
-| `milan-nightly` | 스쿼드·부상·선수 기록·라인업·팀 기록, 월요일 선수 사진, 1일 엠블럼 | `23 19 * * *` | 04:23 |
+| 작업 | 어디서 | 하는 일 | 예약 | KST |
+|---|---|---|---|---|
+| `milan-frequent` | Cloud Run | 일정·결과·순위·득점 순위·상대 전적, 위키백과(유로파리그 순위·밀란 시즌 기록·1군 명단), Understat 복구 확인 | `17 */6 * * *` (UTC) | 03:17 · 09:17 · 15:17 · 21:17 |
+| `milan-nightly` | Cloud Run | 월요일 선수 사진, 매달 1일 엠블럼 (`--skip-transfermarkt`) | `23 19 * * *` (UTC) | 04:23 |
+| 부상·공식 선발 | Supabase `news-rss` | 뉴스 기사에서 부상·징계·복귀와 구단 공식 선발 명단을 뽑음 | 12분마다 | |
+| Transfermarkt | 손으로 (선택) | 시장가치·계약·출전시간·경기 팀 기록 — 열려 있을 때만 | 필요할 때 | |
+
+### Transfermarkt를 자동으로 받지 않는 이유
+Google Cloud IP에는 봇 확인 화면(HTTP 202, 빈 응답)을, 집 PC에도 요청이 몰린 뒤로 CAPTCHA(HTTP 405)를 보낸다 (2026-11-30 확인).
+봇 확인은 우회하지 않는다는 원칙이라, 자주 바뀌는 기록은 위키백과·뉴스로 옮기고(위 표), 잘 안 바뀌는 시장가치·계약은 마지막 수집분을 쓴다.
+이적시장 뒤처럼 필요할 때 Transfermarkt가 열려 있으면 이 PC에서 한 번 손으로 돌린다 (하루 요청 수를 줄여 둠):
+- 한 번 실행: `powershell -ExecutionPolicy Bypass -File scripts\local\run-nightly.ps1`
+- (PC를 자주 켠다면) 예약 등록: `powershell -ExecutionPolicy Bypass -File scripts\local\register-nightly-task.ps1`
+- 해제: `Unregister-ScheduledTask -TaskName "Milan Hub - Transfermarkt" -Confirm:$false`
+- 로그: `scripts\local\logs\` (2주치)
 
 비용: 아래처럼 모든 항목이 무료 사용량 안이다 (2026-11-30 확인, 무료 사용량은 **결제 계정 전체**에 합산 — Vision OCR 프로젝트 사용량과 같이 센다).
 그래도 결제 계정을 연결해야 쓸 수 있으니 **아래 6번 예산 알림을 꼭 만든다**.

@@ -82,7 +82,11 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_1fr]">
         <Card title="팀 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
-          {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : <Empty title="아직 팀 기록이 없어요">경기가 끝난 다음 날 새벽 수집 때 채워져요.</Empty>}
+          {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : (
+            <Empty title="이 경기 팀 기록은 아직 없어요">
+              팀 기록 소스인 Transfermarkt가 자동 수집을 막고 있어서, 막히기 전 경기까지만 있어요. 다시 열리면 채워져요.
+            </Empty>
+          )}
         </Card>
         <Card title={lineup ? `${lineup.kind === "predicted" ? "예상" : "선발"} 라인업 · ${shortFormation(lineup.formation)}` : "라인업"}>
           {lineup ? (
@@ -102,7 +106,7 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         </Card>
       )}
 
-      <Card title="밀란 선수 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
+      <Card title="밀란 선수 기록" action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분까지</span>}>
         {players.length ? <PlayerTable rows={players} /> : <Empty title="선수 기록이 아직 없어요" />}
       </Card>
     </Container>

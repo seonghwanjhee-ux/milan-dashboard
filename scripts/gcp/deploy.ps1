@@ -13,12 +13,19 @@ param(
   [string]$Region = "europe-west8"   # 밀라노 리전. 사양서의 1티어 후보 (asia-northeast1 도 가능)
 )
 
-$ErrorActionPreference = "Stop"
+# gcloud는 진행 메시지를 오류 출력으로 내보내서, 실패 여부는 종료 코드로 판단한다
+$ErrorActionPreference = "Continue"
 $Repo = "milan"
 $Image = "$Region-docker.pkg.dev/$ProjectId/$Repo/collectors:latest"
 $RunSa = "milan-collector@$ProjectId.iam.gserviceaccount.com"     # 수집 작업이 쓰는 계정
 $SchedSa = "milan-scheduler@$ProjectId.iam.gserviceaccount.com"  # 예약 실행이 쓰는 계정
 $Root = Resolve-Path "$PSScriptRoot\..\.."
+
+function Invoke-Gcloud {
+  # 실패하면 바로 멈춘다 (뒤 단계가 엉뚱하게 이어지지 않게)
+  & gcloud @args
+  if ($LASTEXITCODE -ne 0) { throw "gcloud 실패 (종료 코드 $LASTEXITCODE): gcloud $($args -join ' ')" }
+}
 
 function Test-GcloudResource([scriptblock]$Check) {
   # 리소스가 이미 있으면 true (없을 때 나는 오류 메시지는 숨김)
@@ -26,15 +33,15 @@ function Test-GcloudResource([scriptblock]$Check) {
 }
 
 Write-Host "== 1. 프로젝트 설정·API 켜기" -ForegroundColor Cyan
-gcloud config set project $ProjectId
-gcloud services enable run.googleapis.com cloudscheduler.googleapis.com artifactregistry.googleapis.com `
+Invoke-Gcloud config set project $ProjectId
+Invoke-Gcloud services enable run.googleapis.com cloudscheduler.googleapis.com artifactregistry.googleapis.com `
   cloudbuild.googleapis.com secretmanager.googleapis.com
 
 Write-Host "== 2. 이미지 저장소 (오래된 이미지 자동 정리: 최근 2개만 남김)" -ForegroundColor Cyan
 if (-not (Test-GcloudResource { gcloud artifacts repositories describe $Repo --location $Region })) {
   gcloud artifacts repositories create $Repo --repository-format docker --location $Region --description "Milan Hub collectors"
 }
-gcloud artifacts repositories set-cleanup-policies $Repo --location $Region `
+Invoke-Gcloud artifacts repositories set-cleanup-policies $Repo --location $Region `
   --policy "$Root\scripts\gcp\ar-cleanup-policy.json" --no-dry-run
 
 Write-Host "== 3. 비밀값 (.env 에서 읽어 Secret Manager 에 저장, 화면에 출력하지 않음)" -ForegroundColor Cyan
@@ -42,7 +49,7 @@ $envMap = @{}
 Get-Content "$Root\.env" | Where-Object { $_ -match '^\s*([A-Z_]+)\s*=\s*(.*)$' } | ForEach-Object {
   $envMap[$Matches[1]] = ($Matches[2] -replace '\s+#.*$', '').Trim()
 }
-foreach ($name in @("FOOTBALL_DATA_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "ALERT_WEBHOOK_URL")) {
+foreach ($name in @("FOOTBALL_DATA_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "ALERT_WEBHOOK_URL", "ODDS_API_KEY")) {
   $value = $envMap[$name]
   if (-not $value) { Write-Host "  $name 비어 있음 — 건너뜀 (알림 주소가 없으면 로그만 남김)"; continue }
   $secret = $name.ToLower().Replace("_", "-")
@@ -69,25 +76,32 @@ foreach ($sa in @(@("milan-collector", "Milan Hub 수집 작업"), @("milan-sche
     gcloud iam service-accounts create $sa[0] --display-name $sa[1]
   }
 }
-gcloud projects add-iam-policy-binding $ProjectId --member "serviceAccount:$RunSa" --role roles/secretmanager.secretAccessor --condition None | Out-Null
+Invoke-Gcloud projects add-iam-policy-binding $ProjectId --member "serviceAccount:$RunSa" --role roles/secretmanager.secretAccessor --condition None | Out-Null
+# 새 프로젝트는 Cloud Build가 쓰는 기본 계정에 빌드 권한이 없다 (소스 업로드·이미지 저장)
+$ProjectNumber = gcloud projects describe $ProjectId --format "value(projectNumber)"
+Invoke-Gcloud projects add-iam-policy-binding $ProjectId --member "serviceAccount:$ProjectNumber-compute@developer.gserviceaccount.com" `
+  --role roles/cloudbuild.builds.builder --condition None | Out-Null
 
 Write-Host "== 5. 이미지 빌드 (Cloud Build)" -ForegroundColor Cyan
-gcloud builds submit $Root --tag $Image
+Invoke-Gcloud builds submit $Root --tag $Image
 
 Write-Host "== 6. Cloud Run 작업 2개" -ForegroundColor Cyan
 $secrets = @("SUPABASE_URL=supabase-url:latest", "SUPABASE_SECRET_KEY=supabase-secret-key:latest", "FOOTBALL_DATA_API_KEY=football-data-api-key:latest")
 if ($envMap["ALERT_WEBHOOK_URL"]) { $secrets += "ALERT_WEBHOOK_URL=alert-webhook-url:latest" }
+if ($envMap["ODDS_API_KEY"]) { $secrets += "ODDS_API_KEY=odds-api-key:latest" }
 $secretArg = $secrets -join ","
 $jobs = @(
-  @{ Name = "milan-frequent"; Module = "collectors.jobs.frequent"; Timeout = "600s" },
-  @{ Name = "milan-nightly"; Module = "collectors.jobs.nightly"; Timeout = "3600s" }
+  @{ Name = "milan-frequent"; Args = "-m,collectors.jobs.frequent"; Timeout = "600s" },
+  # Transfermarkt는 클라우드 IP를 막아서 집 PC에서 따로 돌린다 (scripts/local/register-nightly-task.ps1)
+  @{ Name = "milan-nightly"; Args = "-m,collectors.jobs.nightly,--skip-transfermarkt"; Timeout = "1800s" }
 )
 foreach ($j in $jobs) {
   $verb = if (Test-GcloudResource { gcloud run jobs describe $j.Name --region $Region }) { "update" } else { "create" }
-  gcloud run jobs $verb $j.Name --region $Region --image $Image --service-account $RunSa `
-    --command python --args "-m,$($j.Module)" --set-secrets $secretArg `
+  # --args=-m,... 처럼 = 로 붙여야 "-m"을 gcloud 옵션으로 오해하지 않는다
+  Invoke-Gcloud run jobs $verb $j.Name --region $Region --image $Image --service-account $RunSa `
+    --command python "--args=$($j.Args)" --set-secrets $secretArg `
     --tasks 1 --max-retries 0 --task-timeout $j.Timeout --cpu 1 --memory 512Mi
-  gcloud run jobs add-iam-policy-binding $j.Name --region $Region --member "serviceAccount:$SchedSa" --role roles/run.invoker | Out-Null
+  Invoke-Gcloud run jobs add-iam-policy-binding $j.Name --region $Region --member "serviceAccount:$SchedSa" --role roles/run.invoker | Out-Null
 }
 
 Write-Host "== 7. Cloud Scheduler (UTC 기준 cron, 정각·30분 피함)" -ForegroundColor Cyan
@@ -98,7 +112,7 @@ $schedules = @(
 foreach ($s in $schedules) {
   $uri = "https://run.googleapis.com/v2/projects/$ProjectId/locations/$Region/jobs/$($s.Name):run"
   $verb = if (Test-GcloudResource { gcloud scheduler jobs describe "$($s.Name)-schedule" --location $Region }) { "update" } else { "create" }
-  gcloud scheduler jobs $verb http "$($s.Name)-schedule" --location $Region --schedule $s.Cron --time-zone "Etc/UTC" `
+  Invoke-Gcloud scheduler jobs $verb http "$($s.Name)-schedule" --location $Region --schedule $s.Cron --time-zone "Etc/UTC" `
     --uri $uri --http-method POST --oauth-service-account-email $SchedSa
 }
 

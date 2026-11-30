@@ -1,4 +1,4 @@
-import type { H2H, Match, PaceRow, Standings, Team } from "@/lib/data";
+import type { H2H, Match, Odds, PaceRow, Standings, Team } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { TeamCrest } from "@/components/brand";
@@ -15,9 +15,9 @@ function formOf(pace: PaceRow[] | undefined, n = 5): ("W" | "D" | "L")[] {
 }
 
 /** PROSSIME PARTITE: 다가오는 경기들. 맨 앞 경기는 상대 전적·상대 흐름까지 */
-export function Prossime({ upcoming, teams, h2h, standings, pace, today }: {
+export function Prossime({ upcoming, teams, h2h, standings, pace, today, odds }: {
   upcoming: Match[]; teams: Record<number, Team>; h2h: Record<number, H2H>; standings: Standings;
-  pace: Record<number, PaceRow[]>; today: number;
+  pace: Record<number, PaceRow[]>; today: number; odds: Record<number, Odds>;
 }) {
   if (upcoming.length === 0) return null;
   return (
@@ -55,6 +55,8 @@ export function Prossime({ upcoming, teams, h2h, standings, pace, today }: {
                 </div>
               )}
 
+              {odds[m.id] && <OddsBar o={odds[m.id]} />}
+
               {i === 0 && (
                 <div className="border-t border-line pt-3"><ScorePrediction matchId={m.id} opponent={m.opponent_name} /></div>
               )}
@@ -90,5 +92,24 @@ export function Prossime({ upcoming, teams, h2h, standings, pace, today }: {
         })}
       </ul>
     </section>
+  );
+}
+
+/** 배당 기반 예상 확률. 업체 이름·링크는 보여주지 않는다 (정보 제공용, 베팅 권유 아님) */
+function OddsBar({ o }: { o: Odds }) {
+  const pct = (v: number) => Math.round(v * 100);
+  return (
+    <div>
+      <div className="flex justify-between text-[13px]">
+        <span className="text-muted">배당 기반 예상</span>
+        <span className="tabular"><b className="text-red-ink">승 {pct(o.win)}%</b> · 무 {pct(o.draw)}% · <span className="text-muted">패 {pct(o.loss)}%</span></span>
+      </div>
+      <div className="mt-1 flex h-2 gap-[2px]" role="img" aria-label={`배당 기반 예상 승 ${pct(o.win)}% 무 ${pct(o.draw)}% 패 ${pct(o.loss)}%`}>
+        <div className="rounded-l-sm bg-red" style={{ width: `${o.win * 100}%` }} />
+        <div className="bg-[#5a5a5a]" style={{ width: `${o.draw * 100}%` }} />
+        <div className="rounded-r-sm bg-[#e8e8e8]" style={{ width: `${o.loss * 100}%` }} />
+      </div>
+      <p className="mt-1 text-[11px] text-faint">해외 배당 {o.bookmakers}곳을 확률로 바꿔 마진을 뺀 중앙값 · 정보 제공용이며 베팅 권유가 아니에요</p>
+    </div>
   );
 }

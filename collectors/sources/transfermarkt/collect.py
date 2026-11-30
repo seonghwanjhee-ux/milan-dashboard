@@ -8,7 +8,8 @@
   5. 경기별 선수 기록                              선수당 요청 1회
      → 끝난 경기 중 기록이 없는 경기가 있을 때, 또는 월요일만
   6. 선수별 이력(시장가치·이적·부상)                선수당 요청 3회
-     → 새 선수, 시장가치가 바뀐 선수, 또는 주 1회(월요일)만
+     → 새 선수, 시장가치가 바뀐 선수 + 요일별로 나눈 주간 갱신(선수마다 주 1회, 하루 4명 안팎)
+     → 사이트가 요청 제한(405)을 걸면 그날은 멈추고 다음 실행 때 이어서
   7. 끝난 경기 선발 라인업·포메이션                  경기당 요청 1회
   8. 끝난 경기 팀 기록(점유율·슈팅·코너·파울 등)      경기당 요청 1회
      → 7·8 모두 아직 없는 경기만 (보통 하루 0~1경기)
@@ -248,6 +249,8 @@ class TransfermarktCollector:
 
     # 4-2. 끝난 경기 선발 라인업 ------------------------------------------------
     def lineups(self) -> None:
+        if getattr(self, "throttled", False):
+            return
         finished = self.db.select("matches", {"select": "id,tm_match_id", "season": f"eq.{self.season}",
                                               "result": "not.is.null", "tm_match_id": "not.is.null",
                                               "order": "kickoff_at.desc"})
@@ -284,6 +287,8 @@ class TransfermarktCollector:
 
     # 4-3. 끝난 경기 팀 기록 ---------------------------------------------------
     def team_stats(self) -> None:
+        if getattr(self, "throttled", False):
+            return
         finished = self.db.select("matches", {"select": "id,tm_match_id,is_home", "season": f"eq.{self.season}",
                                               "result": "not.is.null", "tm_match_id": "not.is.null",
                                               "order": "kickoff_at.desc"})
@@ -314,15 +319,18 @@ class TransfermarktCollector:
 
     # 4. 선수별 이력 ---------------------------------------------------------
     def players_needing_history(self, squad: list[dict], today: date) -> list[dict]:
-        if today.weekday() == WEEKLY_REFRESH_WEEKDAY:
-            return squad
+        """새 선수·시장가치가 바뀐 선수·이력이 없는 선수 + 오늘 차례인 선수(선수 ID를 요일로 나눔).
+
+        예전에는 월요일에 28명을 한꺼번에(요청 84회) 받아서 사이트 요청 제한(405)에 걸렸다.
+        """
         latest: dict[int, int] = {}
         for r in self.db.select("market_values", {"select": "player_id,value_eur,valued_on",
                                                   "order": "player_id,valued_on.desc"}):
             latest.setdefault(r["player_id"], r["value_eur"])
         return [p for p in squad
                 if p["is_new"] or p["player_id"] not in latest
-                or (p["market_value_eur"] is not None and latest[p["player_id"]] != p["market_value_eur"])]
+                or (p["market_value_eur"] is not None and latest[p["player_id"]] != p["market_value_eur"])
+                or p["player_id"] % 7 == today.weekday()]
 
     def player_history(self, player: dict) -> None:
         pid, tm_id = player["player_id"], player["tm_id"]
@@ -363,8 +371,11 @@ class TransfermarktCollector:
             try:
                 self.player_history(p)
                 done += 1
-            except Blocked:
-                raise  # 차단되면 남은 선수도 멈춘다
+            except Blocked as e:
+                # 요청 제한·차단: 남은 선수와 뒤 단계(라인업·팀 기록)는 다음 실행으로 미룬다
+                self.throttled = True
+                self.run.mark_partial(f"Transfermarkt 요청 제한으로 멈춤 ({done}/{len(targets)}명 완료): {e}"[:300])
+                break
             except Exception as e:  # 한 선수 실패로 전체를 멈추지 않음
                 log.exception("선수 이력 실패: %s", p["name"])
                 self.run.mark_partial(f"{p['name']} (TM {p['tm_id']}): {type(e).__name__}: {e}"[:300])

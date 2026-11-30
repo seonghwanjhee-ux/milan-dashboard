@@ -28,6 +28,11 @@ export function AbsenceList({ absences }: { absences: CurrentAbsence[] }) {
               <div className="text-right">
                 <Badge tone={a.kind === "suspension" ? "warn" : "bad"}>{a.kind === "suspension" ? "징계" : "부상"}</Badge>
                 <p className="tabular mt-1 text-xs text-muted">{a.until_on ? `${plainDate(a.until_on, false)} 복귀 예상` : "복귀일 미정"}</p>
+                {a.source === "news" && (
+                  <p className="text-[11px] text-faint">
+                    {a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">뉴스 기준 ↗</a> : "뉴스 기준"}
+                  </p>
+                )}
               </div>
             </li>
           ))}

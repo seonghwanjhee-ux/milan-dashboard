@@ -2,9 +2,9 @@ import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getPlayer, getSeason, getSquadIds, sumStats, type PlayerDetail } from "@/lib/data";
+import { getFx, getPlayer, getSeason, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
-import { age, euro, num, plainDate } from "@/lib/format";
+import { age, euro, krwEok, num, plainDate, weeklyGbp } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION, POSITION_ABBR, POSITION_GROUP } from "@/lib/labels";
 import { yellowWarnings } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
@@ -32,12 +32,12 @@ async function PlayerContent({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const playerId = Number(id);
   if (!Number.isInteger(playerId)) notFound();
-  const [player, season] = await Promise.all([getPlayer(playerId), getSeason()]);
+  const [player, season, fx] = await Promise.all([getPlayer(playerId), getSeason(), getFx()]);
   if (!player) notFound();
-  return <PlayerView player={player} season={season} />;
+  return <PlayerView player={player} season={season} fx={fx} />;
 }
 
-async function PlayerView({ player: p, season }: { player: PlayerDetail; season: number }) {
+async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; season: number; fx: Fx }) {
   "use cache";
   cacheLife("minutes");
   const playerAge = age(p.birth_date, new Date());
@@ -110,8 +110,20 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
               <dt className="text-xs text-muted">연봉 <span className="text-[10px]">(추정치)</span></dt>
               <dd className="mt-0.5 text-sm">
                 {p.salaries[0] ? (
-                  <span className="tabular font-medium" title={`${p.salaries[0].source_name}${p.salaries[0].note ? ` · ${p.salaries[0].note}` : ""}`}>
-                    {euro(p.salaries[0].gross_annual_eur ?? p.salaries[0].net_annual_eur)} <span className="text-xs text-muted">{p.salaries[0].gross_annual_eur ? "세전" : "세후"} · {p.salaries[0].source_name}</span>
+                  <span className="tabular" title={p.salaries[0].note ?? undefined}>
+                    <span className="font-medium">{euro(p.salaries[0].net_annual_eur)}</span> <span className="text-xs text-muted">세후</span>
+                    {p.salaries[0].gross_annual_eur != null && <> · {euro(p.salaries[0].gross_annual_eur)} <span className="text-xs text-muted">세전</span></>}
+                    {p.salaries[0].gross_annual_eur != null && fx.GBP && (
+                      <span className="mt-1 block text-[13px]" title={`세전 연봉 × ${fx.GBP} ÷ 52주 (ECB ${fx.date ? plainDate(fx.date, false) : ""} 기준)`}>
+                        PL식 주급 <b>{weeklyGbp(p.salaries[0].gross_annual_eur, fx.GBP)}</b>
+                        {fx.KRW && <span className="text-xs text-muted"> · 세전 연 {krwEok(p.salaries[0].gross_annual_eur, fx.KRW)}</span>}
+                      </span>
+                    )}
+                    <span className="block text-xs text-muted">
+                      {p.salaries[0].source_url
+                        ? <a href={p.salaries[0].source_url} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">{p.salaries[0].source_name} ↗</a>
+                        : p.salaries[0].source_name} · 보너스 제외
+                    </span>
                   </span>
                 ) : <span className="text-muted">입력 전</span>}
               </dd>
@@ -119,7 +131,7 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
           </dl>
         </Card>
 
-        <Card title={`시즌 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt</span>}>
+        <Card title={`시즌 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">위키백과 · 출전시간 Transfermarkt</span>}>
           {total ? (
             <div className="flex flex-col gap-4">
               <div>
@@ -169,11 +181,11 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
         </Card>
       </div>
 
-      <Card title="시장가치 추이" action={<span className="text-xs text-muted">Transfermarkt</span>}>
+      <Card title="시장가치 추이" action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분</span>}>
         {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없습니다" />}
       </Card>
 
-      <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt</span>}>
+      <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분까지</span>}>
         <MatchLog rows={p.player_match_stats} season={season} />
       </Card>
 

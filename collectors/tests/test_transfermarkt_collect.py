@@ -35,10 +35,16 @@ TUESDAY = date(2026, 11, 24)
 MONDAY = date(2026, 11, 23)
 
 
-def test_weekday_only_changed_new_or_missing():
-    picked = make(MV).players_needing_history(SQUAD, TUESDAY)
+def test_changed_new_or_missing_always_picked():
+    # 월요일(weekday 0)은 ID 7·14…의 차례라 1~4번은 차례가 아님
+    picked = make(MV).players_needing_history(SQUAD, MONDAY)
     assert [p["name"] for p in picked] == ["changed", "no history yet", "new"]
 
 
-def test_monday_refreshes_everyone():
-    assert make(MV).players_needing_history(SQUAD, MONDAY) == SQUAD
+def test_weekly_refresh_spread_over_days():
+    # 화요일(weekday 1)은 ID % 7 == 1 인 선수 차례 → 바뀐 게 없는 1번도 갱신
+    assert "same" in [p["name"] for p in make(MV).players_needing_history(SQUAD, TUESDAY)]
+    # 일주일이면 모든 선수가 한 번씩 차례가 온다
+    week = [date(2026, 11, 23 + i) for i in range(7)]
+    seen = {p["player_id"] for d in week for p in make(MV).players_needing_history(SQUAD, d)}
+    assert seen == {1, 2, 3, 4}

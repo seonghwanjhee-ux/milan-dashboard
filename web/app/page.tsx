@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   getBackground, getCupStandings, getCurrentAbsences, getH2H, getLeaguePace, getLineups, getMatches, getMatchOverview, getNews,
-  getSeason, getSquad, getStandings, getTeams, getTodayKst,
+  getOdds, getSeason, getSquad, getStandings, getTeams, getTodayKst,
 } from "@/lib/data";
 import { POSITION_ABBR } from "@/lib/labels";
 import { playerStatus } from "@/lib/status";
@@ -20,9 +20,9 @@ const more = "font-label text-[15px] font-semibold text-muted hover:text-ink";
 
 export default async function HomePage() {
   const season = await getSeason();
-  const [overview, standings, squad, absences, news, lineups, teams, heroBg, matches, h2h, pace, el, today] = await Promise.all([
+  const [overview, standings, squad, absences, news, lineups, teams, heroBg, matches, h2h, pace, el, today, odds] = await Promise.all([
     getMatchOverview(season), getStandings(season), getSquad(season), getCurrentAbsences(), getNews(30), getLineups(season),
-    getTeams(), getBackground("hero"), getMatches(season), getH2H(), getLeaguePace(season), getCupStandings(season, "EL"), getTodayKst(),
+    getTeams(), getBackground("hero"), getMatches(season), getH2H(), getLeaguePace(season), getCupStandings(season, "EL"), getTodayKst(), getOdds(),
   ]);
   const upcoming = matches.filter((m) => m.result == null && m.status !== "POSTPONED").slice(0, 4);
   // 다음 경기 날짜까지 복귀하지 못하는 결장자. 복귀 예상일은 유럽 날짜라 KST가 아닌 UTC 날짜와 비교
@@ -48,7 +48,7 @@ export default async function HomePage() {
 
   const sections = [
     formazione && { id: "formazione", label: "예상·지난 라인업", node: <Formazione lineup={formazione.lineup} match={formazione.match} /> },
-    { id: "prossime", label: "다가오는 경기", node: <Prossime upcoming={upcoming} teams={teams} h2h={h2h} standings={standings} pace={pace} today={today} /> },
+    { id: "prossime", label: "다가오는 경기", node: <Prossime upcoming={upcoming} teams={teams} h2h={h2h} standings={standings} pace={pace} today={today} odds={odds} /> },
     { id: "tabellone", label: "전광판·순위", node: <Tabellone standings={standings} overview={overview} teams={teams} el={el} /> },
     {
       id: "rosa", label: "스쿼드 스티커 앨범", node: (
