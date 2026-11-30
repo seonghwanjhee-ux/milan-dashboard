@@ -9,3 +9,6 @@ node_modules/
 
 # 이 PC에서 도는 Transfermarkt 수집 로그
 scripts/local/logs/
+
+# 커뮤니티 소개용 캡처 (커밋 안 함)
+promo/
