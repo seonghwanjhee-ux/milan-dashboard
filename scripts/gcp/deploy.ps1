@@ -105,10 +105,14 @@ foreach ($j in $jobs) {
 }
 
 Write-Host "== 7. Cloud Scheduler (UTC 기준 cron, 정각·30분 피함)" -ForegroundColor Cyan
+# milan-frequent는 매시간 깨어나 경기 시간을 보고 필요한 것만 받는다 (할 일 없으면 몇 초 만에 끝남).
+# milan-nightly(선수 사진)는 예약 없이 필요할 때만 손으로:  gcloud run jobs execute milan-nightly --region $Region
 $schedules = @(
-  @{ Name = "milan-frequent"; Cron = "17 */6 * * *" },   # KST 03:17 / 09:17 / 15:17 / 21:17
-  @{ Name = "milan-nightly"; Cron = "23 19 * * *" }      # KST 04:23
+  @{ Name = "milan-frequent"; Cron = "17 * * * *" }      # 매시 17분
 )
+if (Test-GcloudResource { gcloud scheduler jobs describe "milan-nightly-schedule" --location $Region }) {
+  Invoke-Gcloud scheduler jobs delete "milan-nightly-schedule" --location $Region --quiet
+}
 foreach ($s in $schedules) {
   $uri = "https://run.googleapis.com/v2/projects/$ProjectId/locations/$Region/jobs/$($s.Name):run"
   $verb = if (Test-GcloudResource { gcloud scheduler jobs describe "$($s.Name)-schedule" --location $Region }) { "update" } else { "create" }

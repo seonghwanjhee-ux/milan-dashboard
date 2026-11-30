@@ -326,7 +326,7 @@ async function saveLineup(
   if (!match) return;
   const kind = official ? "actual" : "predicted";
   const { data: prev } = await db.from("match_lineups").select("updated_at,source_name").eq("match_id", match.id).eq("kind", kind).maybeSingle();
-  if (prev && (prev.source_name === "Transfermarkt" || new Date(prev.updated_at).getTime() > published)) return;
+  if (prev && (prev.source_name === "Transfermarkt" || prev.source_name === "ESPN" || new Date(prev.updated_at).getTime() > published)) return;
   const rows = slots.map((s) => {
     const id = matchSquadName(s.name, players);
     return { player_id: id, name: s.name, shirt: players.find((p) => p.id === id)?.shirt_number ?? null, x: s.x, y: s.y, captain: false };

@@ -458,7 +458,7 @@ export type TeamStats = Partial<Record<"possession" | "shots" | "shots_off" | "s
 export type MatchPlayerRow = {
   player_id: number; participation: string | null; started: boolean | null; minutes: number | null;
   goals: number | null; assists: number | null; yellow_cards: number | null; red_cards: number | null;
-  sub_on_minute: number | null; sub_off_minute: number | null;
+  sub_on_minute: number | null; sub_off_minute: number | null; source: string;
   player: { name: string; name_ko: string | null; shirt_number: number | null; position_group: string | null } | null;
 };
 
@@ -483,7 +483,7 @@ export async function getMatchDetail(id: number): Promise<MatchDetail | null> {
     supabase.from("matches").select(`${MATCH_COLUMNS},season`).eq("id", id).maybeSingle(),
     supabase.from("match_team_stats").select("stats,source_url").eq("match_id", id).maybeSingle(),
     supabase.from("player_match_stats")
-      .select("player_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,player:players(name,name_ko,shirt_number,position_group)")
+      .select("player_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,source,player:players(name,name_ko,shirt_number,position_group)")
       .eq("match_id", id),
   ]);
   const match = must(m, "경기") as unknown as MatchDetail["match"] | null;

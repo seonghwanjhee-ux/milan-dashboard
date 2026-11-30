@@ -81,10 +81,10 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
       </section>
 
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_1fr]">
-        <Card title="팀 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
+        <Card title="팀 기록" action={detail.statsSource ? <SourceLink url={detail.statsSource} /> : null}>
           {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : (
             <Empty title="이 경기 팀 기록은 아직 없어요">
-              팀 기록 소스인 Transfermarkt가 자동 수집을 막고 있어서, 막히기 전 경기까지만 있어요. 다시 열리면 채워져요.
+              {finished ? "경기가 끝나고 몇 시간 안에 채워져요." : "경기가 끝나면 채워져요."}
             </Empty>
           )}
         </Card>
@@ -106,11 +106,20 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         </Card>
       )}
 
-      <Card title="밀란 선수 기록" action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분까지</span>}>
+      <Card title="밀란 선수 기록" action={players[0] ? <span className="text-xs text-muted">{sourceName(players[0].source)}</span> : null}>
         {players.length ? <PlayerTable rows={players} /> : <Empty title="선수 기록이 아직 없어요" />}
       </Card>
     </Container>
   );
+}
+
+function sourceName(source: string): string {
+  return source === "espn" ? "ESPN" : source === "transfermarkt" ? "Transfermarkt" : source;
+}
+
+function SourceLink({ url }: { url: string }) {
+  const name = url.includes("espn.com") ? "ESPN" : url.includes("transfermarkt") ? "Transfermarkt" : "출처";
+  return <a href={url} target="_blank" rel="noreferrer" className="text-xs text-muted hover:text-ink hover:underline">{name}</a>;
 }
 
 function TeamSide({ name, team }: { name: string; team: Team | null | undefined }) {

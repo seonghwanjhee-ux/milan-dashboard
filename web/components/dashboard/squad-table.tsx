@@ -162,8 +162,8 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
         {comp === TOTAL
           ? <>총계 = {comps.map((c) => COMPETITION[c] ?? c).join(" + ")}. 출전시간 아래 막대는 대회별 비율입니다.</>
           : <>{COMPETITION[comp] ?? comp} 기록만 표시합니다.</>}
-        {" "}출장·골·도움·카드는 위키백과(하루 4번 갱신), 출전시간·시장가치·계약은 Transfermarkt
-        {minutesAsOf ? ` ${minutesAsOf} 기준` : ""}(자동 수집이 막혀 지금은 갱신이 멈춰 있어요). 연봉은 Calcio e Finanza 추정치(세후·보너스 제외), 아래 작은 글씨는 프리미어리그식 주급(세전 연봉 ÷ 52주, ECB 환율로 파운드 환산).
+        {" "}출장·골·도움·카드는 위키백과, 출전시간은 ESPN 경기 기록 합계(경기 끝나고 몇 시간 안에 갱신), 시장가치·계약은 Transfermarkt
+        {minutesAsOf ? ` ${minutesAsOf} 기준` : ""}(자동 수집이 막혀 가끔 손으로 갱신). 연봉은 Calcio e Finanza 추정치(세후·보너스 제외), 아래 작은 글씨는 프리미어리그식 주급(세전 연봉 ÷ 52주, ECB 환율로 파운드 환산).
         {showXg && !hasXg && " xG·xA는 Understat 복구 후 표시됩니다."}
         {!showXg && " xG·xA는 세리에A 탭에서만 볼 수 있습니다 (Understat은 리그만 제공)."}
       </p>
