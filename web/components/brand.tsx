@@ -57,12 +57,14 @@ export function PhotoCredit({ photo, className = "" }: { photo: Photo; className
 
 /**
  * 구단 엠블럼 아이콘 (64px 이하로만). 받아 둔 엠블럼이 없으면 점선 방패 자리.
- * SVG도 그대로 쓰려고 이미지 최적화는 끈다 (파일이 작다).
+ * PNG는 Vercel 이미지 최적화(캐시)를 거친다 — 방문이 늘어도 Supabase에서 매번 받지 않게.
  */
 export function TeamCrest({ team, size = 20, slot }: { team?: Team | null; size?: number; slot?: { w: number; h: number; tone?: "dark" | "paper" } }) {
   const px = Math.min(64, size);
   if (team?.crest) {
-    return <Image src={team.crest} alt={`${team.name} 엠블럼`} width={px} height={px} unoptimized className="inline-block shrink-0 object-contain" style={{ width: px, height: px }} />;
+    // PNG는 Vercel 이미지 캐시를 거쳐서 Supabase 전송량을 아낀다. SVG는 최적화 대상이 아니라 그대로
+    return <Image src={team.crest} alt={`${team.name} 엠블럼`} width={px} height={px} unoptimized={team.crest.endsWith(".svg")}
+      className="inline-block shrink-0 object-contain" style={{ width: px, height: px }} />;
   }
   if (slot) return <CrestSlot w={slot.w} h={slot.h} label="엠블럼" tone={slot.tone ?? "dark"} />;
   return <span aria-hidden className="inline-block shrink-0" style={{ width: px, height: px }} />;

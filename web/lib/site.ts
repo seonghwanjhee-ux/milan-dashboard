@@ -10,5 +10,7 @@ export const NAV = [
   { href: "/", label: "오늘" },
   { href: "/players", label: "스쿼드" },
   { href: "/matches", label: "경기 데이터" },
+  { href: "/stats", label: "통계" },
+  { href: "/formation", label: "포메이션" },
   { href: "/news", label: "뉴스" },
 ] as const;

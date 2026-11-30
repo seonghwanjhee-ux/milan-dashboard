@@ -55,3 +55,27 @@ def test_understat_availability():
     assert not is_available("<p>We will come back soon</p>", 200)
     assert not is_available("AC Milan", 503)
     assert is_available("<h1>AC Milan</h1> var datesData", 200)
+
+
+def _fd_match(mid, home, away, hg, ag, date="2025-04-05T18:45:00Z", status="FINISHED"):
+    return {"id": mid, "utcDate": date, "status": status, "matchday": 1, "season": {"startDate": "2025-08-20"},
+            "competition": {"name": "Serie A"},
+            "homeTeam": {"id": home, "shortName": f"T{home}"}, "awayTeam": {"id": away, "shortName": f"T{away}"},
+            "score": {"fullTime": {"home": hg, "away": ag}}}
+
+
+def test_parse_h2h_counts_from_milan_side():
+    data = {"matches": [_fd_match(1, 98, 104, 3, 1, "2025-04-05T18:45:00Z"), _fd_match(2, 104, 98, 2, 0, "2025-11-01T18:45:00Z"),
+                        _fd_match(3, 104, 98, 1, 1, "2024-01-01T18:45:00Z"), _fd_match(4, 98, 104, None, None, status="TIMED")]}
+    h = p.parse_h2h(data)
+    assert h["summary"] == {"total": 3, "wins": 1, "draws": 1, "losses": 1, "goals_for": 4, "goals_against": 4}
+    assert [m["date"] for m in h["matches"]] == ["2025-11-01", "2025-04-05", "2024-01-01"]
+
+
+def test_parse_scorers_and_results():
+    sc = p.parse_scorers({"scorers": [{"player": {"id": 7, "name": "A"}, "team": {"id": 98, "shortName": "Milan"},
+                                           "playedMatches": 12, "goals": 8, "assists": None, "penalties": 1}]})
+    assert sc == [{"fd_player_id": 7, "player_name": "A", "team_fd_id": 98, "team_name": "Milan", "played": 12,
+                   "goals": 8, "assists": None, "penalties": 1}]
+    rs = p.parse_league_results({"matches": [_fd_match(9, 98, 104, 2, 0)]}, "SA")
+    assert rs[0]["home_goals"] == 2 and rs[0]["season"] == 2025 and rs[0]["competition_code"] == "SA"

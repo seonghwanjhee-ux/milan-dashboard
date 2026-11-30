@@ -12,6 +12,7 @@ import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { MatchLog } from "@/components/charts/match-log";
 import Image from "next/image";
 import { PhotoCredit } from "@/components/brand";
+import { FavoriteButton } from "@/components/favorites";
 import { MilanCrest } from "@/components/milan-crest";
 import { Badge, Card, Container, Empty, Stamp } from "@/components/ui";
 
@@ -59,6 +60,7 @@ async function PlayerView({ player: p, season }: { player: PlayerDetail; season:
         <div aria-hidden className="absolute inset-y-0 right-0 hidden w-[44%] sm:block"
           style={{ background: "repeating-linear-gradient(90deg, var(--black) 0 48px, transparent 48px 96px)", clipPath: "polygon(18% 0, 100% 0, 100% 100%, 0 100%)", opacity: 0.85 }} />
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 22% 40%, rgba(255,255,255,0.18), rgba(255,255,255,0) 55%)" }} />
+        <FavoriteButton id={p.id} name={p.name_ko ?? p.name} className="absolute right-3 top-3 z-10" />
         <div className="relative flex flex-wrap items-end gap-x-6 gap-y-4 p-6 sm:p-8">
           {p.photo && (
             <div className="relative h-[150px] w-[120px] shrink-0 -rotate-2 overflow-hidden rounded-md border-4 border-cream bg-black shadow-lg sm:h-[180px] sm:w-[144px]">

@@ -61,3 +61,48 @@ def parse_standings(data: dict, competition_code: str) -> tuple[int | None, int 
             "points": r["points"],
         })
     return _season_year(season), season.get("currentMatchday"), rows
+
+
+def parse_h2h(data: dict, team_id: int = MILAN_TEAM_ID) -> dict:
+    """/v4/matches/{id}/head2head → 밀란 기준 요약 + 최근 경기 목록 (최근 경기 먼저)."""
+    rows, w, d, l, gf, ga = [], 0, 0, 0, 0, 0
+    for m in data.get("matches", []):
+        ft = (m.get("score") or {}).get("fullTime") or {}
+        hg, ag = ft.get("home"), ft.get("away")
+        if hg is None or ag is None or m.get("status") != "FINISHED":
+            continue
+        home = m["homeTeam"].get("id") == team_id
+        mine, theirs = (hg, ag) if home else (ag, hg)
+        gf, ga = gf + mine, ga + theirs
+        w, d, l = w + (mine > theirs), d + (mine == theirs), l + (mine < theirs)
+        rows.append({"date": m["utcDate"][:10], "competition": (m.get("competition") or {}).get("name"),
+                     "home": m["homeTeam"].get("shortName") or m["homeTeam"].get("name"),
+                     "away": m["awayTeam"].get("shortName") or m["awayTeam"].get("name"),
+                     "home_goals": hg, "away_goals": ag})
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    return {"summary": {"total": len(rows), "wins": w, "draws": d, "losses": l, "goals_for": gf, "goals_against": ga},
+            "matches": rows}
+
+
+def parse_scorers(data: dict) -> list[dict]:
+    out = []
+    for s in data.get("scorers", []):
+        p, t = s.get("player") or {}, s.get("team") or {}
+        if not p.get("id"):
+            continue
+        out.append({"fd_player_id": p["id"], "player_name": p.get("name") or "", "team_fd_id": t.get("id"),
+                    "team_name": t.get("shortName") or t.get("name"), "played": s.get("playedMatches"),
+                    "goals": s.get("goals") or 0, "assists": s.get("assists"), "penalties": s.get("penalties")})
+    return out
+
+
+def parse_league_results(data: dict, competition_code: str) -> list[dict]:
+    out = []
+    for m in data.get("matches", []):
+        ft = (m.get("score") or {}).get("fullTime") or {}
+        out.append({"fd_match_id": m["id"], "competition_code": competition_code,
+                    "season": _season_year(m.get("season")) or 0, "matchday": m.get("matchday"),
+                    "kickoff_at": m["utcDate"], "status": m.get("status") or "",
+                    "home_fd_id": m["homeTeam"]["id"], "away_fd_id": m["awayTeam"]["id"],
+                    "home_goals": ft.get("home"), "away_goals": ft.get("away")})
+    return out

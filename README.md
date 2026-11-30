@@ -14,9 +14,9 @@ AC밀란 경기·선수 스탯·부상·계약·시장가치·뉴스를 한국�
 | 0 | 수집 가능성 검증 | ✅ 완료 — [결과](docs/00-feasibility.md) |
 | 1 | 저장소·폴더 구조 | ✅ 완료 |
 | 2 | Supabase 스키마 | ✅ 완료 — [설계안·검증](docs/02-schema.md) |
-| 3 | 수집기 | 진행 중 — Transfermarkt·football-data·유로파리그 보충 완료 ([상세](docs/03-collectors.md)) |
-| 4 | 화면 | 진행 중 — 1차 화면 완료 ([상세](docs/04-web.md)) |
-| 5 | Cloud Run Jobs·예약 실행 | |
+| 3 | 수집기 | 진행 중 — Transfermarkt·football-data(순위·득점 순위·상대 전적·리그 전체 결과)·위키백과(유로파 순위)·Wikimedia(사진) ([상세](docs/03-collectors.md)) |
+| 4 | 화면 | 진행 중 — 홈·스쿼드·경기·통계·뉴스·내 포메이션, 익명 팬 투표 ([상세](docs/04-web.md), [다음 작업](docs/07-next-steps.md)) |
+| 5 | Cloud Run Jobs·예약 실행 | 준비 완료, 실행 대기 — 결제 계정 연결 후 스크립트 1번 실행 ([방법](docs/05-deploy.md)) |
 | 6 | 뉴스 RSS·요약 | 완료 — Gemini 요약, 12분 예약 ([상세](docs/06-news.md)) |
 | 7 | Vercel 배포 | ✅ 완료 — main에 올리면 자동 배포 |
 
@@ -49,7 +49,7 @@ cron 표현식은 UTC 기준이고, 화면 표시는 모두 KST입니다.
 
 | 작업 | 실행기 | 내용 | cron (UTC) | KST |
 |---|---|---|---|---|
-| `milan-frequent` | Cloud Scheduler | 일정·결과·순위, Understat 복구 확인·수집 | `17 */6 * * *` | 매일 03:17 / 09:17 / 15:17 / 21:17 |
+| `milan-frequent` | Cloud Scheduler | 일정·결과·순위, 득점 순위·리그 전체 결과·다음 경기 상대 전적, 유로파리그 순위, Understat 복구 확인 | `17 */6 * * *` | 매일 03:17 / 09:17 / 15:17 / 21:17 |
 | `milan-nightly` | Cloud Scheduler | Transfermarkt 스쿼드·부상·선수 기록·지난 경기 선발 라인업, 월요일엔 선수 사진(사진 없는 선수만), 매달 1일엔 세리에A 엠블럼 | `23 19 * * *` | 매일 04:23 |
 | `news-rss` | pg_cron → Edge Function | 뉴스 RSS 수집·Gemini 요약·기사 속 예상 라인업 | `7-59/12 * * * *` | 12분마다 (매시 07·19·31·43·55분, KST도 같은 분) |
 | `cleanup-job-runs` | pg_cron | 90일 지난 실행 기록 삭제 | `17 20 * * *` | 매일 05:17 |

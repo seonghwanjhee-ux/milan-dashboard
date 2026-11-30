@@ -1,0 +1,7 @@
+# 수집기 이미지에는 collectors/ 와 config/ 만 들어간다
+*
+!collectors/
+!config/
+collectors/**/__pycache__/
+collectors/tests/
+collectors/requirements-dev.txt

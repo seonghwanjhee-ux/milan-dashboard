@@ -1,4 +1,4 @@
-"""football-data.org 수집 → Supabase 저장. 요청 2회 (경기 목록, 세리에A 순위표).
+"""football-data.org 수집 → Supabase 저장. 요청 6회 (경기 목록, 순위표, 득점 순위, 리그 전체 결과, 다음 2경기 상대 전적).
 
 무료 등급은 분당 10회 제한이라 요청 사이 7초를 둔다.
 유로파리그·코파 이탈리아는 무료 등급에 없어 받을 수 없다.
@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 API = "https://api.football-data.org/v4"
 LEAGUE_CODE = "SA"
+H2H_NEXT_MATCHES = 2  # 상대 전적을 받는 다음 경기 수 (경기당 요청 1회)
 
 
 def run_football_data(api_key: str, db: Db, season: int, job_name: str, alert_webhook_url: str) -> bool:
@@ -47,5 +48,27 @@ def run_football_data(api_key: str, db: Db, season: int, job_name: str, alert_we
         run.add(len(table))
         run.details["standings_rows"] = len(table)
         run.details["matchday"] = matchday
+
+        # 리그 득점·도움 순위 (상위 50명)
+        scorers = parse.parse_scorers(http.get(f"{API}/competitions/{LEAGUE_CODE}/scorers?limit=50", headers).json())
+        db.upsert("league_scorers",
+                  [{**s, "competition_code": LEAGUE_CODE, "season": st_season, "snapshot_date": today} for s in scorers],
+                  on_conflict="competition_code,season,snapshot_date,fd_player_id")
+        run.details["scorers"] = len(scorers)
+
+        # 리그 전체 경기 결과 (승점·득점 페이스)
+        results = parse.parse_league_results(
+            http.get(f"{API}/competitions/{LEAGUE_CODE}/matches?season={season}", headers).json(), LEAGUE_CODE)
+        db.upsert("league_results", results, on_conflict="fd_match_id")
+        run.details["league_results"] = len(results)
+
+        # 다음 경기 상대 전적 (football-data에 있는 다음 2경기)
+        upcoming = db.select("matches", {"select": "id,fd_match_id", "result": "is.null", "fd_match_id": "not.is.null",
+                                         "order": "kickoff_at", "limit": str(H2H_NEXT_MATCHES)})
+        for m in upcoming:
+            h2h = parse.parse_h2h(http.get(f"{API}/matches/{m['fd_match_id']}/head2head?limit=10", headers).json())
+            db.upsert("match_h2h", [{"match_id": m["id"], **h2h, "updated_at": datetime.now(KST).isoformat()}],
+                      on_conflict="match_id")
+        run.details["h2h"] = len(upcoming)
         run.details["requests"] = http.request_count
     return run.ok

@@ -1,4 +1,5 @@
-import type { Match, MatchOverview, Standings } from "@/lib/data";
+import type { CupStandings, Match, MatchOverview, Standings, Team } from "@/lib/data";
+import { MiniStandings } from "./mini-standings";
 import { num } from "@/lib/format";
 import { ResultBadge, SectionLabel } from "@/components/ui";
 
@@ -16,7 +17,9 @@ function Panel({ label, children, foot, footTone = "muted" }: {
 }
 
 /** TABELLONE: 전광판 스타일 핵심 지표 + xG 막대 */
-export function Tabellone({ standings, overview }: { standings: Standings; overview: MatchOverview }) {
+export function Tabellone({ standings, overview, teams, el }: {
+  standings: Standings; overview: MatchOverview; teams: Record<number, Team>; el: CupStandings;
+}) {
   const m = standings.milan;
   const change = standings.positionChange;
   const leader = standings.table[0];
@@ -49,6 +52,7 @@ export function Tabellone({ standings, overview }: { standings: Standings; overv
           <p className="font-display text-[52px] leading-none">{m ? m.goals_for : "—"}<span className="text-[22px] text-muted"> / {m ? m.goals_against : "—"}</span></p>
         </Panel>
       </div>
+      <MiniStandings standings={standings} teams={teams} el={el} />
       <XgPanel overview={overview} />
     </section>
   );

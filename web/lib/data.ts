@@ -502,3 +502,64 @@ export async function getCupStandings(season: number, code = "EL"): Promise<CupS
     .order("position"), "대회 순위") as CupStandings["table"];
   return { snapshotDate: latest[0].snapshot_date, sourceUrl: latest[0].source_url, table: rows };
 }
+
+/** 다음 경기 상대 전적 (밀란 기준) */
+export type H2H = {
+  summary: { total: number; wins: number; draws: number; losses: number; goals_for: number; goals_against: number };
+  matches: { date: string; competition: string | null; home: string; away: string; home_goals: number; away_goals: number }[];
+};
+
+export async function getH2H(): Promise<Record<number, H2H>> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("match_h2h").select("match_id,summary,matches"), "상대 전적") as unknown as ({ match_id: number } & H2H)[];
+  return Object.fromEntries(rows.map(({ match_id, ...h }) => [match_id, h]));
+}
+
+/** 리그 득점·도움 순위 (가장 최근 스냅샷) */
+export type Scorer = { fd_player_id: number; player_name: string; team_fd_id: number | null; team_name: string | null;
+  played: number | null; goals: number; assists: number | null; penalties: number | null };
+
+export async function getScorers(season: number, code = "SA"): Promise<{ snapshotDate: string | null; rows: Scorer[] }> {
+  "use cache";
+  cacheLife("minutes");
+  const latest = must(await supabase.from("league_scorers").select("snapshot_date").eq("competition_code", code).eq("season", season)
+    .order("snapshot_date", { ascending: false }).limit(1), "득점 순위 날짜") as { snapshot_date: string }[];
+  if (!latest[0]) return { snapshotDate: null, rows: [] };
+  const rows = must(await supabase.from("league_scorers")
+    .select("fd_player_id,player_name,team_fd_id,team_name,played,goals,assists,penalties")
+    .eq("competition_code", code).eq("season", season).eq("snapshot_date", latest[0].snapshot_date), "득점 순위") as Scorer[];
+  return { snapshotDate: latest[0].snapshot_date, rows };
+}
+
+/** 리그 전체 결과 → 팀별 라운드 누적 승점·득점·실점 */
+export type PaceRow = { matchday: number; points: number; gf: number; ga: number };
+
+export async function getLeaguePace(season: number, code = "SA"): Promise<Record<number, PaceRow[]>> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("league_results").select("matchday,home_fd_id,away_fd_id,home_goals,away_goals,status")
+    .eq("competition_code", code).eq("season", season).eq("status", "FINISHED").order("matchday"), "리그 결과") as
+    { matchday: number; home_fd_id: number; away_fd_id: number; home_goals: number; away_goals: number }[];
+  const byTeam: Record<number, { matchday: number; pts: number; gf: number; ga: number }[]> = {};
+  for (const m of rows) {
+    for (const [team, gf, ga] of [[m.home_fd_id, m.home_goals, m.away_goals], [m.away_fd_id, m.away_goals, m.home_goals]] as const) {
+      (byTeam[team] ??= []).push({ matchday: m.matchday, pts: gf > ga ? 3 : gf === ga ? 1 : 0, gf, ga });
+    }
+  }
+  // 연기 경기 때문에 라운드 순서와 실제 순서가 다를 수 있어 라운드 번호 순으로 누적
+  return Object.fromEntries(Object.entries(byTeam).map(([team, list]) => {
+    let points = 0, gf = 0, ga = 0;
+    return [Number(team), list.sort((a, b) => a.matchday - b.matchday).map((r) => {
+      points += r.pts; gf += r.gf; ga += r.ga;
+      return { matchday: r.matchday, points, gf, ga };
+    })];
+  }));
+}
+
+/** 오늘 날짜(KST, 1970-01-01부터 날 수). 화면에서 D-day 계산용 — 현재 시각은 캐시 함수 안에서만 읽는다 */
+export async function getTodayKst(): Promise<number> {
+  "use cache";
+  cacheLife("minutes");
+  return Math.floor((Date.now() + 9 * 3600_000) / 86_400_000);
+}

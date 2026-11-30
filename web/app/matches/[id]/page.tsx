@@ -12,6 +12,7 @@ import { TeamCrest } from "@/components/brand";
 import { shortFormation } from "@/components/home/formazione";
 import { LineupSource, Pitch } from "@/components/lineup/pitch";
 import { Card, Container, Empty, ResultBadge } from "@/components/ui";
+import { MotmVote } from "@/components/fan/votes";
 
 export async function generateStaticParams() {
   return (await getMatchIds()).map((id) => ({ id: String(id) }));
@@ -92,6 +93,14 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
           ) : <Empty title="라인업이 아직 없어요" />}
         </Card>
       </div>
+
+      {finished && players.some((r) => r.participation === "played") && (
+        <Card title="팬 MOTM 투표" action={<span className="text-xs text-muted">경기 후 10일까지 · 로그인 없이 기기당 1표</span>}>
+          <MotmVote matchId={m.id} players={players.filter((r) => r.participation === "played").map((r) => ({
+            id: r.player_id, name: r.player?.name_ko ?? r.player?.name ?? String(r.player_id), shirt: r.player?.shirt_number ?? null,
+          }))} />
+        </Card>
+      )}
 
       <Card title="밀란 선수 기록" action={<span className="text-xs text-muted">Transfermarkt</span>}>
         {players.length ? <PlayerTable rows={players} /> : <Empty title="선수 기록이 아직 없어요" />}

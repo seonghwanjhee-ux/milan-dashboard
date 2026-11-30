@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   images: {
+    // 최적화한 이미지를 하루 동안 캐시 (사진을 같은 경로로 바꿔도 하루 안에 반영)
+    minimumCacheTTL: 86400,
     remotePatterns: supabaseHost ? [{ protocol: "https", hostname: supabaseHost, pathname: "/storage/v1/object/public/**" }] : [],
   },
   turbopack: {

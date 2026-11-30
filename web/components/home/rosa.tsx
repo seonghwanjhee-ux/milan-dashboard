@@ -5,6 +5,7 @@ import { initials, num, plainDate } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION_ABBR } from "@/lib/labels";
 import { yellowWarnings } from "@/lib/status";
 import { PhotoCredit } from "@/components/brand";
+import { FavoriteButton } from "@/components/favorites";
 import { MilanCrest } from "@/components/milan-crest";
 
 const TILTS = [-1, 1, -0.5, 0.8];
@@ -67,8 +68,9 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
     ? [["출장", s?.appearances], ["분", s?.minutes], ["경고", s?.yellow_cards]]
     : [["골", s?.goals], ["도움", s?.assists], ["분", s?.minutes]];
   return (
-    <div className="flex min-w-0 flex-col rounded-xl bg-cream p-2 text-paper-ink transition-transform hover:-translate-y-1 sm:p-2.5"
+    <div className="relative flex min-w-0 flex-col rounded-xl bg-cream p-2 text-paper-ink transition-transform hover:-translate-y-1 sm:p-2.5"
       style={{ transform: `rotate(${TILTS[index % TILTS.length]}deg)` }}>
+    <FavoriteButton id={p.id} name={p.name_ko ?? p.name} className="absolute left-[62px] top-[13px] z-10 sm:left-[72px] sm:top-[15px]" />
     <Link href={`/players/${p.id}`} className="group flex flex-col">
       <div className="relative h-[200px] overflow-hidden rounded-md bg-red sm:h-[270px]">
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-black" />
