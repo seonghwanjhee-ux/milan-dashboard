@@ -49,10 +49,17 @@ foreach ($name in @("FOOTBALL_DATA_API_KEY", "SUPABASE_URL", "SUPABASE_SECRET_KE
   if (-not (Test-GcloudResource { gcloud secrets describe $secret })) {
     gcloud secrets create $secret --replication-policy automatic | Out-Null
   }
+  # 값이 그대로면 새 버전을 만들지 않는다 (비밀값 버전은 월 6개까지 무료)
+  $current = $null
+  try { $current = (gcloud secrets versions access latest --secret $secret 2>$null) -join "`n" } catch { }
+  if ($current -eq $value) { Write-Host "  $secret 그대로 (새 버전 안 만듦)"; continue }
   $tmp = New-TemporaryFile
   [IO.File]::WriteAllText($tmp, $value)   # 줄바꿈 없이 값만
   gcloud secrets versions add $secret --data-file $tmp | Out-Null
   Remove-Item $tmp
+  # 예전 버전은 지워서 무료 개수 안에 둔다 (작업은 늘 latest를 읽음)
+  $old = gcloud secrets versions list $secret --filter "state!=DESTROYED" --sort-by "~createTime" --format "value(name)" | Select-Object -Skip 1
+  foreach ($v in $old) { gcloud secrets versions destroy $v --secret $secret --quiet | Out-Null }
   Write-Host "  $secret 저장"
 }
 
