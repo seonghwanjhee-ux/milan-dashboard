@@ -476,7 +476,14 @@ export async function getBackground(slug: string): Promise<Background | null> {
 }
 
 /** 팀 기록: 늘 [밀란, 상대] */
-export type TeamStats = Partial<Record<"possession" | "shots" | "shots_off" | "saves" | "corners" | "free_kicks" | "fouls" | "offsides", [number, number]>>;
+export type TeamStats = Partial<Record<"possession" | "shots" | "shots_on" | "shots_off" | "saves" | "corners" | "free_kicks" | "fouls" | "offsides", [number, number]>>;
+
+/** 경기 사건 (위키백과 경기 상자): 득점·경고·퇴장과 시간. side는 그 사건이 기록된 쪽 (자책골은 득을 본 팀) */
+export type MatchEvent = {
+  seq: number; minute: number; stoppage: number | null;
+  kind: "goal" | "penalty_goal" | "own_goal" | "yellow" | "second_yellow" | "red";
+  side: "milan" | "opponent"; player_name: string; player_id: number | null; source_url: string | null;
+};
 
 export type MatchPlayerRow = {
   player_id: number; participation: string | null; started: boolean | null; minutes: number | null;
@@ -490,6 +497,7 @@ export type MatchDetail = {
   stats: TeamStats | null;
   statsSource: string | null;
   players: MatchPlayerRow[];
+  events: MatchEvent[];
 };
 
 export async function getMatchIds(): Promise<number[]> {
@@ -502,12 +510,13 @@ export async function getMatchIds(): Promise<number[]> {
 export async function getMatchDetail(id: number): Promise<MatchDetail | null> {
   "use cache";
   cacheLife("minutes");
-  const [m, st, pl] = await Promise.all([
+  const [m, st, pl, ev] = await Promise.all([
     supabase.from("matches").select(`${MATCH_COLUMNS},season`).eq("id", id).maybeSingle(),
     supabase.from("match_team_stats").select("stats,source_url").eq("match_id", id).maybeSingle(),
     supabase.from("player_match_stats")
       .select("player_id,participation,started,minutes,goals,assists,yellow_cards,red_cards,sub_on_minute,sub_off_minute,source,player:players(name,name_ko,shirt_number,position_group)")
       .eq("match_id", id),
+    supabase.from("match_events").select("seq,minute,stoppage,kind,side,player_name,player_id,source_url").eq("match_id", id).order("seq"),
   ]);
   const match = must(m, "경기") as unknown as MatchDetail["match"] | null;
   if (!match) return null;
@@ -517,6 +526,7 @@ export async function getMatchDetail(id: number): Promise<MatchDetail | null> {
     stats: stats?.stats ?? null,
     statsSource: stats?.source_url ?? null,
     players: must(pl, "선수 기록") as unknown as MatchPlayerRow[],
+    events: must(ev, "경기 사건") as MatchEvent[],
   };
 }
 

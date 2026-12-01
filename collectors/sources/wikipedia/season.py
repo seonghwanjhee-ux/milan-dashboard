@@ -19,6 +19,7 @@ from ...common.ids import normalize_name
 from ...common.run_log import JobRun
 from ...common.settings import KST
 from .league_phase import API, USER_AGENT, page_url
+from .match_events import save_match_events
 
 log = logging.getLogger(__name__)
 
@@ -226,6 +227,13 @@ def run_wikipedia_season(db: Db, season: int, job_name: str, alert_webhook_url: 
         db.update("absences", {"is_current": False}, {"is_current": "eq.true", "until_on": f"lt.{(today - timedelta(days=1)).isoformat()}"})
         db.update("absences", {"is_current": False}, {"is_current": "eq.true", "until_on": "is.null",
                                                       "started_on": f"lt.{(today - timedelta(days=21)).isoformat()}"})
+
+        # 4) 경기별 득점·카드 시간 (같은 문서의 경기 상자, 요청 추가 없음)
+        try:
+            run.details.update(save_match_events(db, season, data["parse"]["text"]["*"], page_url(title)))
+        except Exception as e:  # 경기 상자 형식이 바뀌어도 시즌 기록 수집은 성공으로 둔다
+            log.exception("경기 사건 실패")
+            run.mark_partial(f"경기 상자(득점 시간) 읽기 실패: {type(e).__name__}: {e}"[:300])
 
         run.details.update({"page": title, "squad": len(squad), "stat_rows": len(rows), "unmatched": missing[:30]})
         if missing:

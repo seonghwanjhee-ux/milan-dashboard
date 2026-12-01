@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
   getLineups, getMatchDetail, getMatchIds, getTeams, MILAN_FD_ID,
-  type Lineup, type MatchDetail, type MatchPlayerRow, type Team, type TeamStats,
+  type Lineup, type MatchDetail, type MatchEvent, type MatchPlayerRow, type Team, type TeamStats,
 } from "@/lib/data";
+import { eventMinutes, SubImpact, Timeline } from "@/components/match/report";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { TeamCrest } from "@/components/brand";
@@ -39,20 +40,29 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
 }
 
 const STAT_ROWS: { key: keyof TeamStats; label: string; unit?: string }[] = [
-  { key: "possession", label: "점유율", unit: "%" },
   { key: "shots", label: "슈팅" },
-  { key: "shots_off", label: "빗나간 슈팅" },
-  { key: "saves", label: "선방" },
+  { key: "shots_on", label: "유효 슈팅" },
+  { key: "possession", label: "점유율", unit: "%" },
   { key: "corners", label: "코너킥" },
-  { key: "free_kicks", label: "프리킥" },
   { key: "fouls", label: "파울" },
   { key: "offsides", label: "오프사이드" },
+  { key: "saves", label: "선방" },
+  { key: "shots_off", label: "빗나간 슈팅" },
+  { key: "free_kicks", label: "프리킥" },
 ];
+
+/** 유효 슈팅 = 골(자책골 제외) + 상대 골키퍼 선방. 소스에 유효 슈팅 칸이 없어서 계산한다 */
+function withShotsOn(stats: TeamStats | null, m: { milan_goals: number | null; opponent_goals: number | null }, events: MatchEvent[]): TeamStats | null {
+  if (!stats?.saves || m.milan_goals == null || m.opponent_goals == null) return stats;
+  const og = (side: string) => events.filter((e) => e.kind === "own_goal" && e.side === side).length;
+  return { ...stats, shots_on: [m.milan_goals - og("milan") + stats.saves[1], m.opponent_goals - og("opponent") + stats.saves[0]] };
+}
 
 async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineup: Lineup | null; teams: Record<number, Team> }) {
   "use cache";
   cacheLife("minutes");
-  const { match: m, stats, players } = detail;
+  const { match: m, players, events } = detail;
+  const stats = withShotsOn(detail.stats, m, events);
   const milan = teams[MILAN_FD_ID];
   const opp = m.opponent_fd_id ? teams[m.opponent_fd_id] : null;
   const home = m.is_home ? { name: "밀란", team: milan, goals: m.milan_goals } : { name: m.opponent_name, team: opp, goals: m.opponent_goals };
@@ -84,7 +94,7 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         <Card title="팀 기록" action={detail.statsSource ? <SourceLink url={detail.statsSource} /> : null}>
           {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : (
             <Empty title="이 경기 팀 기록은 아직 없어요">
-              {finished ? "경기가 끝나고 몇 시간 안에 채워져요." : "경기가 끝나면 채워져요."}
+              {finished ? "팀 기록 소스(Transfermarkt)가 자동 수집을 막고 있어 이 경기는 비어 있어요. 득점·카드 시간은 아래 타임라인에 있어요." : "경기가 끝나면 채워져요."}
             </Empty>
           )}
         </Card>
@@ -98,6 +108,17 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         </Card>
       </div>
 
+      {finished && (
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_1fr]">
+          <Card title="득점 타임라인" action={events[0]?.source_url ? <a href={events[0].source_url} target="_blank" rel="noreferrer" className="text-xs text-muted hover:text-ink hover:underline">위키백과</a> : null}>
+            <Timeline events={events} players={players} opponent={m.opponent_name} />
+          </Card>
+          <Card title="교체 효과" action={<span className="text-xs text-muted">투입 뒤 뛴 동안 팀 득실</span>}>
+            <SubImpact events={events} players={players} />
+          </Card>
+        </div>
+      )}
+
       {finished && players.some((r) => r.participation === "played") && (
         <div id="motm" className="scroll-mt-24">
         <Card title="팬 MOTM 투표" action={<span className="text-xs text-muted">경기 후 10일까지 · 로그인 없이 기기당 1표</span>}>
@@ -109,7 +130,7 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
       )}
 
       <Card title="밀란 선수 기록" action={players[0] ? <span className="text-xs text-muted">{sourceName(players[0].source)}</span> : null}>
-        {players.length ? <PlayerTable rows={players} /> : <Empty title="선수 기록이 아직 없어요" />}
+        {players.length ? <PlayerTable rows={players} events={events} /> : <Empty title="선수 기록이 아직 없어요" />}
       </Card>
     </Container>
   );
@@ -159,7 +180,7 @@ function StatBars({ stats, opponent }: { stats: TeamStats; opponent: string }) {
           </div>
         );
       })}
-      <p className="text-xs text-muted">선방은 그 팀 골키퍼가 막은 슈팅 수예요.</p>
+      <p className="text-xs text-muted">유효 슈팅은 골(자책골 제외)+상대 선방으로 계산했어요. 선방은 그 팀 골키퍼가 막은 슈팅 수. 패스 성공률은 지금 쓰는 무료 데이터에 없어 빠져 있어요.</p>
     </div>
   );
 }
@@ -170,11 +191,16 @@ function appearance(r: MatchPlayerRow): string {
   if (r.participation !== "played") {
     return { "in squad": "벤치", "not in squad": "명단 제외", injured: "부상", absent: "결장" }[r.participation ?? ""] ?? "—";
   }
-  if (r.started) return r.sub_off_minute ? `선발 · ${r.sub_off_minute}′ 교체` : "선발 풀타임";
-  return r.sub_on_minute ? `${r.sub_on_minute}′ 투입` : "교체 출전";
+  // Transfermarkt는 하프타임 교체를 46분으로 적는다
+  if (r.started) {
+    if (!r.sub_off_minute) return "선발 풀타임";
+    return r.sub_off_minute === 46 && r.minutes === 45 ? "선발 · 하프타임 교체" : `선발 · ${r.sub_off_minute}′ 교체`;
+  }
+  if (!r.sub_on_minute) return "교체 출전";
+  return r.sub_on_minute === 46 ? "후반 시작 투입" : `${r.sub_on_minute}′ 투입`;
 }
 
-function PlayerTable({ rows }: { rows: MatchPlayerRow[] }) {
+function PlayerTable({ rows, events }: { rows: MatchPlayerRow[]; events: MatchEvent[] }) {
   const rank = (r: MatchPlayerRow) => (r.participation === "played" ? (r.started ? 0 : 1) : 2);
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b)
     || (GROUP_ORDER[a.player?.position_group ?? ""] ?? 9) - (GROUP_ORDER[b.player?.position_group ?? ""] ?? 9)
@@ -200,17 +226,22 @@ function PlayerTable({ rows }: { rows: MatchPlayerRow[] }) {
                 </td>
                 <td className="px-3 py-2 text-xs">{appearance(r)}</td>
                 <td className="tabular px-3 py-2 text-right">{played ? r.minutes ?? "—" : ""}</td>
-                <td className="tabular px-3 py-2 text-right font-bold">{played && r.goals ? r.goals : ""}</td>
+                <td className="tabular px-3 py-2 text-right font-bold">
+                  {played && r.goals ? r.goals : ""}
+                  {played && r.goals ? <span className="block text-[11px] font-normal text-muted">{eventMinutes(events, r.player_id, ["goal", "penalty_goal"])}</span> : null}
+                </td>
                 <td className="tabular px-3 py-2 text-right">{played && r.assists ? r.assists : ""}</td>
                 <td className="px-3 py-2 text-right">
                   {r.yellow_cards ? <span className="inline-block h-3.5 w-2.5 rounded-[2px] bg-[#f2c200] align-middle" title="경고" /> : null}
                   {r.red_cards ? <span className="ml-0.5 inline-block h-3.5 w-2.5 rounded-[2px] bg-red align-middle" title="퇴장" /> : null}
+                  {(r.yellow_cards || r.red_cards) ? <span className="block text-[11px] text-muted">{eventMinutes(events, r.player_id, ["yellow", "second_yellow", "red"])}</span> : null}
                 </td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      <p className="px-3 pt-3 text-xs text-muted sm:px-0">골·카드 아래 작은 숫자는 시간(위키백과 경기 기록). 선수별 슈팅은 지금 쓰는 무료 데이터에 없어 빠져 있어요.</p>
     </div>
   );
 }
