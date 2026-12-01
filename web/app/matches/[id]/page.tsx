@@ -125,7 +125,7 @@ function SourceLink({ url }: { url: string }) {
 function TeamSide({ name, team }: { name: string; team: Team | null | undefined }) {
   return (
     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-      <TeamCrest team={team} size={56} slot={{ w: 48, h: 58 }} />
+      <TeamCrest team={team} name={name === "밀란" ? null : name} size={56} slot={{ w: 48, h: 58 }} />
       <span className="max-w-full truncate text-lg font-bold">{name}</span>
     </div>
   );

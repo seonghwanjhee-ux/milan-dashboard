@@ -47,3 +47,15 @@ export function playerStatus(p: Pick<SquadPlayer, "absence" | "statsByComp">): P
   }
   return { tone: "good", label: "출전 가능" };
 }
+
+/**
+ * 다음 경기에 못 뛰는 결장자(out)와, 그 전에 복귀할 것으로 보이는 결장자(back).
+ * 홈 히어로의 "결장 N명"과 부상·결장 목록이 이 기준 하나를 쓴다.
+ * 복귀 예상일은 현지(이탈리아) 날짜라 킥오프도 로마 시간 날짜로 비교: 복귀일이 경기 날보다 뒤거나 없으면 결장.
+ */
+export function splitAbsences<T extends { until_on: string | null }>(absences: T[], kickoffAt: string | null | undefined): { out: T[]; back: T[] } {
+  if (!kickoffAt) return { out: absences, back: [] };
+  const day = new Date(kickoffAt).toLocaleDateString("sv-SE", { timeZone: "Europe/Rome" });
+  const out = absences.filter((a) => !a.until_on || a.until_on > day);
+  return { out, back: absences.filter((a) => !out.includes(a)) };
+}

@@ -60,6 +60,7 @@ export default async function MatchesPage() {
         </Card>
 
         <div className="flex min-w-0 flex-col gap-5">
+          <div id="standings" className="scroll-mt-24">
           <Card title="세리에A 순위" action={standings.snapshotDate ? <span className="text-xs text-muted">{plainDate(standings.snapshotDate, false)} 기준 · football-data.org</span> : null}>
             {standings.table.length === 0 ? <Empty title="순위 데이터가 없습니다" /> : (
               <StandingsTable
@@ -69,6 +70,7 @@ export default async function MatchesPage() {
               />
             )}
           </Card>
+          </div>
 
           <Card title="유로파리그 리그 페이즈"
             action={el.snapshotDate ? <span className="text-xs text-muted">{plainDate(el.snapshotDate, false)} 기준</span> : null}>
@@ -146,11 +148,11 @@ function MatchRow({ m, lineup, crest }: { m: Match; lineup?: Lineup; crest: Team
         <p className="mt-1 truncate text-xs text-muted">{roundLabel(m)}</p>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-medium">
-          <span className={`mr-1.5 text-xs ${m.is_home ? "text-info" : "text-muted"}`}>{m.is_home ? "홈" : "원정"}</span>
-          <span className="inline-flex items-center gap-1.5 align-middle"><TeamCrest team={crest} size={20} />
-            {finished ? <Link href={`/matches/${m.id}`} className="hover:text-red-ink hover:underline">{m.opponent_name}</Link> : m.opponent_name}
-          </span>
+        <p className="flex min-w-0 items-center gap-1.5 font-medium">
+          <span className={`shrink-0 text-xs ${m.is_home ? "text-info" : "text-muted"}`}>{m.is_home ? "홈" : "원정"}</span>
+          <TeamCrest team={crest} name={m.opponent_name} size={20} />
+          {finished ? <Link href={`/matches/${m.id}`} className="min-w-0 truncate hover:text-red-ink hover:underline">{m.opponent_name}</Link>
+            : <span className="min-w-0 truncate">{m.opponent_name}</span>}
         </p>
         <p className="tabular text-xs text-muted">{kstDateTime(m.kickoff_at, m.kickoff_time_tbd)}</p>
       </div>

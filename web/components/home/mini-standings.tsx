@@ -35,7 +35,7 @@ export function MiniStandings({ standings, teams, el }: { standings: Standings; 
       <div className="rounded-lg border border-line bg-surface px-5 py-[18px]">
         <div className="mb-2 flex items-baseline justify-between">
           <p className="text-[13px] text-muted">세리에A 순위 (요약)</p>
-          <Link href="/matches" className="font-label text-[15px] font-semibold text-muted hover:text-ink">전체 순위 →</Link>
+          <Link href="/matches#standings" className="font-label text-[15px] font-semibold text-muted hover:text-ink">전체 순위 →</Link>
         </div>
         <table className="tabular w-full text-[13px]">
           <thead>

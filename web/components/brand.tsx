@@ -59,12 +59,34 @@ export function PhotoCredit({ photo, className = "" }: { photo: Photo; className
  * 구단 엠블럼 아이콘 (64px 이하로만). 받아 둔 엠블럼이 없으면 점선 방패 자리.
  * PNG는 Vercel 이미지 최적화(캐시)를 거친다 — 방문이 늘어도 Supabase에서 매번 받지 않게.
  */
-export function TeamCrest({ team, size = 20, slot }: { team?: Team | null; size?: number; slot?: { w: number; h: number; tone?: "dark" | "paper" } }) {
+/** 엠블럼이 없는 팀(유로파리그 상대 등) 약자: 'Sunderland' → 'SUN', 'Red Bull Salzburg' → 'RBS' */
+export function teamAbbr(name: string): string {
+  const words = name.replace(/\b(A\.?F\.?C|F\.?C|S\.?C|A\.?C|S\.?S\.?C|Calcio|CF|SK|FK)\b\.?/gi, "")
+    .replace(/[^\p{L}\s-]/gu, "").split(/[\s-]+/).filter(Boolean);
+  if (!words.length) return "?";
+  return (words.length === 1 ? words[0].slice(0, 3) : words.slice(0, 3).map((w) => w[0]).join("")).toUpperCase();
+}
+
+export function TeamCrest({ team, name, size = 20, slot }: {
+  team?: Team | null; name?: string | null; size?: number; slot?: { w: number; h: number; tone?: "dark" | "paper" };
+}) {
   const px = Math.min(64, size);
   if (team?.crest) {
     // PNG는 Vercel 이미지 캐시를 거쳐서 Supabase 전송량을 아낀다. SVG는 최적화 대상이 아니라 그대로
     return <Image src={team.crest} alt={`${team.name} 엠블럼`} width={px} height={px} unoptimized={team.crest.endsWith(".svg")}
       className="inline-block shrink-0 object-contain" style={{ width: px, height: px }} />;
+  }
+  // 엠블럼이 없으면 팀 약자 배지 (팀 이름을 알 때). 이름도 모르면 자리만 비워 둔다
+  const label = team?.short_name ? teamAbbr(team.short_name) : team?.name ? teamAbbr(team.name) : name ? teamAbbr(name) : null;
+  if (label) {
+    const w = slot ? Math.min(slot.w, px) : px;
+    return (
+      <span aria-hidden title={team?.name ?? name ?? undefined}
+        className={`inline-flex shrink-0 items-center justify-center rounded-md border font-label font-bold leading-none ${slot?.tone === "paper" ? "border-paper-line bg-[#ececec] text-paper-ink" : "border-line-2 bg-surface-2 text-ink-2"}`}
+        style={{ width: w, height: w, fontSize: Math.max(8, Math.round(w * 0.3)) }}>
+        {label}
+      </span>
+    );
   }
   if (slot) return <CrestSlot w={slot.w} h={slot.h} label="엠블럼" tone={slot.tone ?? "dark"} />;
   return <span aria-hidden className="inline-block shrink-0" style={{ width: px, height: px }} />;

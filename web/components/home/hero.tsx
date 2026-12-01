@@ -25,7 +25,7 @@ export function Hero({ next, missing, recent, daysToNext, teams, background }: {
 }) {
   const milan = teams[MILAN_FD_ID];
   const opponent = next?.opponent_fd_id ? teams[next.opponent_fd_id] : null;
-  const crest = (t: Team | null | undefined) => <TeamCrest team={t} size={56} slot={{ w: 56, h: 68, tone: "paper" }} />;
+  const crest = (t: Team | null | undefined, name?: string) => <TeamCrest team={t} name={name} size={56} slot={{ w: 56, h: 68, tone: "paper" }} />;
   const count = (r: "W" | "D" | "L") => recent.filter((m) => m.result === r).length;
   const form = recent.length ? [["승", count("W")], ["무", count("D")], ["패", count("L")]].filter(([, n]) => n).map(([k, n]) => `${n}${k}`).join(" ") : "";
   return (
@@ -57,12 +57,12 @@ export function Hero({ next, missing, recent, daysToNext, teams, background }: {
               </div>
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 flex-col items-center gap-1.5">
-                  {crest(next.is_home ? milan : opponent)}
+                  {crest(next.is_home ? milan : opponent, next.is_home ? undefined : next.opponent_name)}
                   <span className="truncate font-bold">{next.is_home ? "밀란" : next.opponent_name}</span>
                 </div>
                 <span className="font-display text-3xl text-red">VS</span>
                 <div className="flex min-w-0 flex-col items-center gap-1.5">
-                  {crest(next.is_home ? opponent : milan)}
+                  {crest(next.is_home ? opponent : milan, next.is_home ? next.opponent_name : undefined)}
                   <span className="truncate font-bold">{next.is_home ? next.opponent_name : "밀란"}</span>
                 </div>
               </div>

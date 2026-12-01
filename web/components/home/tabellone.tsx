@@ -53,12 +53,12 @@ export function Tabellone({ standings, overview, teams, el }: {
         </Panel>
       </div>
       <MiniStandings standings={standings} teams={teams} el={el} />
-      <XgPanel overview={overview} />
+      {overview.xgSeries.length > 0 && <XgPanel overview={overview} />}
     </section>
   );
 }
 
-function XgPanel({ overview }: { overview: MatchOverview }) {
+export function XgPanel({ overview }: { overview: MatchOverview }) {
   const series = overview.xgSeries;
   const max = Math.max(1, ...series.flatMap((s) => [s.xgFor, s.xgAgainst]));
   return (

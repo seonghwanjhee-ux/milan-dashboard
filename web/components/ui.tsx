@@ -13,7 +13,7 @@ export function SectionLabel({ title, sub, tone = "white", action }: {
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
       <span className={`inline-block -skew-x-12 px-[18px] py-1.5 font-display text-2xl leading-none ${tone === "red" ? "bg-red text-white" : "bg-paper text-paper-ink"}`}>
         {title}
-      </span>
+      </span>{" "}
       {sub && <span className="text-[15px] text-muted">{sub}</span>}
       {action && <span className="ml-auto">{action}</span>}
     </div>

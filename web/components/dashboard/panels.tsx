@@ -7,38 +7,56 @@ import { Badge, Card, Empty } from "@/components/ui";
 
 type CurrentAbsence = Absence & { player: { id: number; name: string; name_ko: string | null; position_group: string | null } };
 
-export function AbsenceList({ absences }: { absences: CurrentAbsence[] }) {
+type AbsenceRow = CurrentAbsence;
+
+/** 부상·결장: 다음 경기에 못 뛰는 선수(홈 히어로 숫자와 같은 기준) + 그 전에 복귀할 것으로 보이는 선수 */
+export function AbsenceList({ out, back, opponent }: { out: AbsenceRow[]; back: AbsenceRow[]; opponent: string | null }) {
+  const label = opponent ? `${opponent}전 결장 ${out.length}명` : `${out.length}명`;
   return (
-    <Card title="부상·결장" action={<span className="text-xs text-muted">{absences.length}명</span>} className="h-full">
-      {absences.length === 0 ? (
+    <Card title="부상·결장" action={<span className="text-xs text-muted">{label}</span>} className="h-full">
+      {out.length === 0 && back.length === 0 ? (
         <Empty title="현재 결장자가 없습니다" />
       ) : (
-        <ul className="divide-y divide-line">
-          {absences.map((a) => (
-            <li key={`${a.player.id}-${a.started_on}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-              <PlayerAvatar name={a.player.name} size={30} />
-              <div className="min-w-0 flex-1">
-                <Link href={`/players/${a.player.id}`} className="block truncate text-sm font-medium hover:text-red-ink">
-                  {a.player.name_ko ?? a.player.name}
-                </Link>
-                <p className="truncate text-xs text-muted">
-                  {a.player.position_group ? `${POSITION_GROUP[a.player.position_group]} · ` : ""}{injuryKo(a.reason)}
-                </p>
-              </div>
-              <div className="text-right">
-                <Badge tone={a.kind === "suspension" ? "warn" : "bad"}>{a.kind === "suspension" ? "징계" : "부상"}</Badge>
-                <p className="tabular mt-1 text-xs text-muted">{a.until_on ? `${plainDate(a.until_on, false)} 복귀 예상` : "복귀일 미정"}</p>
-                {a.source === "news" && (
-                  <p className="text-[11px] text-faint">
-                    {a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">뉴스 기준 ↗</a> : "뉴스 기준"}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <div className="flex flex-col gap-4">
+          {out.length > 0 ? <AbsenceRows rows={out} /> : <p className="text-sm text-muted">다음 경기에 빠지는 선수는 없어요.</p>}
+          {back.length > 0 && (
+            <div>
+              <p className="mb-2 text-xs font-semibold text-muted">다음 경기 전 복귀 예상 · {back.length}명</p>
+              <AbsenceRows rows={back} />
+            </div>
+          )}
+        </div>
       )}
     </Card>
+  );
+}
+
+function AbsenceRows({ rows }: { rows: AbsenceRow[] }) {
+  return (
+    <ul className="divide-y divide-line">
+      {rows.map((a) => (
+        <li key={`${a.player.id}-${a.started_on}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+          <PlayerAvatar name={a.player.name} size={30} />
+          <div className="min-w-0 flex-1">
+            <Link href={`/players/${a.player.id}`} className="block truncate text-sm font-medium hover:text-red-ink">
+              {a.player.name_ko ?? a.player.name}
+            </Link>
+            <p className="truncate text-xs text-muted">
+              {a.player.position_group ? `${POSITION_GROUP[a.player.position_group]} · ` : ""}{injuryKo(a.reason)}
+            </p>
+          </div>
+          <div className="text-right">
+            <Badge tone={a.kind === "suspension" ? "warn" : "bad"}>{a.kind === "suspension" ? "징계" : "부상"}</Badge>
+            <p className="tabular mt-1 text-xs text-muted">{a.until_on ? `${plainDate(a.until_on, false)} 복귀 예상` : "복귀일 미정"}</p>
+            {a.source === "news" && (
+              <p className="text-[11px] text-faint">
+                {a.source_url ? <a href={a.source_url} target="_blank" rel="noreferrer" className="hover:text-ink hover:underline">뉴스 기준 ↗</a> : "뉴스 기준"}
+              </p>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -380,8 +380,10 @@ async function saveAbsences(
     if (!trusted) continue;  // 예상 라인업·프리뷰 기사의 결장 언급은 복귀(back)만 반영
     const same = (cur ?? []).find((c) => c.kind === a.kind);
     if (same) {
+      // 복귀 예정일을 고치면 출처도 그 기사로 바꾼다 (화면의 날짜와 '뉴스 기준' 링크가 같은 기사를 가리키게)
       if (a.return_date && new Date(same.updated_at) <= new Date(article.published_at)) {
-        await db.from("absences").update({ until_on: a.return_date }).eq("id", same.id);
+        await db.from("absences").update({ until_on: a.return_date, source_url: article.url }).eq("id", same.id).eq("source", "news");
+        await db.from("absences").update({ until_on: a.return_date }).eq("id", same.id).neq("source", "news");
       }
       continue;
     }

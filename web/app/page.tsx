@@ -4,7 +4,7 @@ import {
   getOdds, getSeason, getSquad, getStandings, getTeams, getTodayKst,
 } from "@/lib/data";
 import { POSITION_ABBR } from "@/lib/labels";
-import { playerStatus } from "@/lib/status";
+import { playerStatus, splitAbsences } from "@/lib/status";
 import { NewsFeed } from "@/components/dashboard/news-feed";
 import { AbsenceList, ContractTimeline } from "@/components/dashboard/panels";
 import { FavoritesStrip, type FavPlayer } from "@/components/favorites";
@@ -25,9 +25,9 @@ export default async function HomePage() {
     getTeams(), getBackground("hero"), getMatches(season), getH2H(), getLeaguePace(season), getCupStandings(season, "EL"), getTodayKst(), getOdds(),
   ]);
   const upcoming = matches.filter((m) => m.result == null && m.status !== "POSTPONED").slice(0, 4);
-  // 다음 경기 날짜까지 복귀하지 못하는 결장자. 복귀 예상일은 유럽 날짜라 KST가 아닌 UTC 날짜와 비교
-  const kickoffDay = overview.next?.kickoff_at.slice(0, 10);
-  const missing = absences.filter((a) => !a.until_on || !kickoffDay || a.until_on > kickoffDay).length;
+  // 다음 경기에 못 뛰는 결장자 (히어로 숫자와 부상·결장 목록이 같은 기준)
+  const absent = splitAbsences(absences, overview.next?.kickoff_at);
+  const missing = absent.out.length;
   // 다음 경기 예상 선발이 있으면 그것, 없으면 지난 경기 실제 선발
   const next = overview.next;
   const last = overview.recent.at(-1);
@@ -63,7 +63,7 @@ export default async function HomePage() {
     {
       id: "assenze", label: "부상·계약", node: (
         <div className="grid gap-5 lg:grid-cols-2">
-          <AbsenceList absences={absences} />
+          <AbsenceList out={absent.out} back={absent.back} opponent={overview.next?.opponent_name ?? null} />
           <ContractTimeline players={squad} />
         </div>
       ),

@@ -33,7 +33,7 @@ export function Prossime({ upcoming, teams, h2h, standings, pace, today, odds }:
           return (
             <li key={m.id} className={`flex flex-col gap-3 rounded-lg border border-line bg-surface px-5 py-[18px] ${i === 0 ? "md:col-span-2" : ""}`}>
               <div className="flex items-center gap-3">
-                <TeamCrest team={opp} size={36} slot={{ w: 30, h: 36 }} />
+                <TeamCrest team={opp} name={m.opponent_name} size={36} slot={{ w: 30, h: 36 }} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">
                     <span className={`mr-1.5 text-xs ${m.is_home ? "text-info" : "text-muted"}`}>{m.is_home ? "홈" : "원정"}</span>
@@ -76,7 +76,7 @@ export function Prossime({ upcoming, teams, h2h, standings, pace, today, odds }:
                     <p className="mt-1.5 text-xs text-muted">득점 {h.summary.goals_for} · 실점 {h.summary.goals_against}</p>
                   </div>
                   <ul className="flex flex-col gap-1 text-[13px]">
-                    {h.matches.slice(0, 5).map((x) => (
+                    {h.matches.map((x) => (
                       <li key={x.date} className="flex items-center justify-between gap-2">
                         <span className="tabular shrink-0 text-xs text-muted">{x.date.slice(0, 7).replace("-", ".")}</span>
                         <span className="min-w-0 truncate text-right">

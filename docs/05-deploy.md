@@ -4,7 +4,7 @@
 
 | 작업 | 어디서 | 하는 일 | 예약 | KST |
 |---|---|---|---|---|
-| `milan-frequent` | Cloud Run | 매시간 깨어나 지금 필요한 것만 받는다 (`collectors/jobs/frequent.py`의 `plan()`): 세리에A·밀란 경기 끝난 직후 결과·순위·득점, 밀란 경기 뒤 ESPN 출전시간·라인업·팀 기록, 경기 뒤 하루 동안 3시간마다 위키백과, 킥오프 4시간 전 배당, 매일 06시대 전체(환율·Understat·매달 1일 엠블럼) | `17 * * * *` (UTC) | 매시 17분 |
+| `milan-frequent` | Cloud Run | 매시간 깨어나 지금 필요한 것만 받는다 (`collectors/jobs/frequent.py`의 `plan()`): 세리에A·밀란 경기 끝난 직후 결과·순위·득점, (ESPN 출전시간은 bot User-Agent 403 차단으로 `ESPN_ENABLED = False`), 경기 뒤 하루 동안 3시간마다 위키백과, 킥오프 4시간 전 배당, 매일 06시대 전체(환율·Understat·매달 1일 엠블럼) | `17 * * * *` (UTC) | 매시 17분 |
 | `milan-nightly` | Cloud Run | 예약 없음. 새 선수 사진이 필요할 때 `gcloud run jobs execute milan-nightly --region europe-west8` | — | 손으로 |
 | 부상·공식 선발 | Supabase `news-rss` | 뉴스 기사에서 부상·징계·복귀와 구단 공식 선발 명단을 뽑음 | 12분마다 | |
 | Transfermarkt | 손으로 (선택) | 시장가치·계약·출전시간·경기 팀 기록 — 열려 있을 때만 | 필요할 때 | |

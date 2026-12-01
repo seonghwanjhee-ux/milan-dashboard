@@ -37,17 +37,16 @@ export function Footer() {
         <p>비영리 팬 프로젝트 · AC Milan과 무관한 비공식 사이트</p>
         <p className="mt-1">
           데이터 출처: football-data.org (경기·순위·득점 순위), 위키백과 (밀란 시즌 기록·유로파리그 순위), 각 뉴스 매체 (부상·라인업, 원문 링크),
-          ESPN (경기별 출전시간·선발 라인업·팀 기록), Transfermarkt (시장가치·계약 — 자동 수집이 막혀 가끔 손으로 갱신),
+          Transfermarkt (시장가치·계약·출전시간·경기별 기록 — 자동 수집이 막혀 마지막 수집분),
           Understat (xG, 복구 대기 중), Wikimedia Commons (선수 사진). 연봉은 공개 보도 기반 추정치 · 모든 시각은 KST
         </p>
         <p className="mt-1"><Link href="/credits" className="underline-offset-2 hover:text-ink hover:underline">사진 출처·라이선스</Link></p>
-        <p className="mt-2">
-          {hasForm ? (
+        {/* 피드백 폼 주소를 lib/site.ts에 넣으면 나타난다 */}
+        {hasForm && (
+          <p className="mt-2">
             <a href={SITE.feedbackFormUrl} target="_blank" rel="noreferrer" className="font-medium text-red-ink hover:underline">의견 보내기</a>
-          ) : (
-            <span title="피드백 폼 주소를 lib/site.ts에 넣으면 링크가 생깁니다">의견 보내기 (준비 중)</span>
-          )}
-        </p>
+          </p>
+        )}
       </div>
     </footer>
   );

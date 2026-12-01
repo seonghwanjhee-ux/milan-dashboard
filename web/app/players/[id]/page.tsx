@@ -67,7 +67,10 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
               <Image src={p.photo.url} alt={`${p.name_ko ?? p.name} 사진`} fill priority sizes="144px" className="object-cover object-top" />
             </div>
           )}
-          <span className="font-display text-[clamp(72px,12vw,128px)] leading-[0.85]">{p.shirt_number ?? "–"}</span>
+          <span className="flex flex-col items-start">
+            <span className="font-label text-sm font-semibold text-white/70">등번호</span>
+            <span className="font-display text-[clamp(72px,12vw,128px)] leading-[0.85]">{p.shirt_number ?? "–"}</span>
+          </span>
           <div className="min-w-0 flex-[1_1_260px]">
             <p className="font-label text-lg font-semibold text-white/80">
               {p.position ? `${POSITION_ABBR[p.position] ?? ""} · ${POSITION[p.position] ?? p.position}` : "—"}

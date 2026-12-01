@@ -49,7 +49,7 @@ cron 표현식은 UTC 기준이고, 화면 표시는 모두 KST입니다.
 
 | 작업 | 실행기 | 내용 | cron (UTC) | KST |
 |---|---|---|---|---|
-| `milan-frequent` | Cloud Scheduler | 매시간 깨어나 경기 시간을 보고 필요한 것만: 경기 끝난 직후 결과·순위·득점 순위, 밀란 경기 뒤 ESPN 출전시간·라인업·팀 기록과 위키백과 시즌 기록, 킥오프 전 배당, 매일 아침 전체(환율·Understat 확인 포함) | `17 * * * *` | 매시 17분 (할 일 없으면 몇 초 만에 끝남) |
+| `milan-frequent` | Cloud Scheduler | 매시간 깨어나 경기 시간을 보고 필요한 것만: 경기 끝난 직후 결과·순위·득점 순위, 밀란 경기 뒤 위키백과 시즌 기록 (ESPN 출전시간은 403 차단으로 꺼 둠, 2026-12-01), 킥오프 전 배당, 매일 아침 전체(환율·Understat 확인 포함) | `17 * * * *` | 매시 17분 (할 일 없으면 몇 초 만에 끝남) |
 | `milan-nightly` | 예약 없음 (손으로) | 사진 없는 선수 사진 받기 (`--skip-transfermarkt`), 이 PC에서 Transfermarkt 시장가치·계약 (`--only-transfermarkt`) | — | 필요할 때 |
 | `news-rss` (추가) | pg_cron → Edge Function | 뉴스에서 부상·징계·복귀, 구단 공식 선발 명단 추출 | 위와 같음 | |
 | Transfermarkt | 손으로 (선택) | 시장가치·계약·출전시간 — 자동 수집이 막혀 열려 있을 때만 ([이유](docs/05-deploy.md)) | 필요할 때 | |

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getLeaguePace, getMatches, getScorers, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SquadPlayer, type Team } from "@/lib/data";
+import { getLeaguePace, getMatches, getMatchOverview, getScorers, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SquadPlayer, type Team } from "@/lib/data";
 import { num, plainDate } from "@/lib/format";
 import { TeamCrest } from "@/components/brand";
 import { PaceChart } from "@/components/charts/pace-chart";
+import { XgPanel } from "@/components/home/tabellone";
 import { Card, Container, Empty, SectionLabel } from "@/components/ui";
 
 export const metadata: Metadata = { title: "통계" };
@@ -12,8 +13,8 @@ const MIN_MINUTES = 270; // 90분당 지표는 3경기 분량 이상 뛴 선수�
 
 export default async function StatsPage() {
   const season = await getSeason();
-  const [scorers, standings, pace, teams, squad, matches] = await Promise.all([
-    getScorers(season), getStandings(season), getLeaguePace(season), getTeams(), getSquad(season), getMatches(season),
+  const [scorers, standings, pace, teams, squad, matches, overview] = await Promise.all([
+    getScorers(season), getStandings(season), getLeaguePace(season), getTeams(), getSquad(season), getMatches(season), getMatchOverview(season),
   ]);
 
   // 리그 득점·도움·공격포인트 순위 (football-data 상위 50명 기준)
@@ -41,7 +42,7 @@ export default async function StatsPage() {
     .map((p) => ({ p, v: ((p.total!.goals + p.total!.assists) / p.total!.minutes) * 90 })).sort((a, b) => b.v - a.v).slice(0, 8);
   const minutes = [...withTotals].sort((a, b) => b.total!.minutes - a.total!.minutes).slice(0, 8);
   const cards = withTotals.filter((p) => p.total!.yellow_cards + p.total!.red_cards + p.total!.second_yellow_cards > 0)
-    .sort((a, b) => (b.total!.yellow_cards + 3 * (b.total!.red_cards + b.total!.second_yellow_cards)) - (a.total!.yellow_cards + 3 * (a.total!.red_cards + a.total!.second_yellow_cards))).slice(0, 8);
+    .sort((a, b) => (b.total!.red_cards + b.total!.second_yellow_cards) - (a.total!.red_cards + a.total!.second_yellow_cards) || b.total!.yellow_cards - a.total!.yellow_cards).slice(0, 8);
 
   return (
     <Container className="flex flex-col gap-10 pb-[72px] pt-10">
@@ -65,6 +66,7 @@ export default async function StatsPage() {
           <Card title="승점 페이스">{milanPace.length ? <PaceChart series={series} unit="점" /> : <Empty title="경기 결과가 아직 없어요" />}</Card>
           <Card title="밀란 득점·실점 페이스">{milanPace.length ? <PaceChart series={goals} unit="골" /> : <Empty title="경기 결과가 아직 없어요" />}</Card>
         </div>
+        <XgPanel overview={overview} />
       </section>
 
       <section className="flex flex-col gap-[18px]">
@@ -73,7 +75,7 @@ export default async function StatsPage() {
         <div className="grid gap-4 lg:grid-cols-3">
           <SquadList title="90분당 공격포인트" note={`${MIN_MINUTES}분 이상 뛴 선수`} items={per90.map(({ p, v }) => ({ p, value: v.toFixed(2), sub: `${p.total!.goals}골 ${p.total!.assists}도움 · ${num(p.total!.minutes)}′` }))} />
           <SquadList title="출전시간" note={`팀 전체 ${num(played * 90)}분 중`} items={minutes.map((p) => ({ p, value: `${num(p.total!.minutes)}′`, sub: `${Math.round((p.total!.minutes / Math.max(1, played * 90)) * 100)}% · ${p.total!.appearances}경기` }))} />
-          <SquadList title="카드" note="받은 카드 수 · 퇴장은 경고 3장으로 쳐서 정렬" items={cards.map((p) => ({ p, value: `${p.total!.yellow_cards + p.total!.red_cards + p.total!.second_yellow_cards}`, sub: `경고 ${p.total!.yellow_cards} · 퇴장 ${p.total!.red_cards + p.total!.second_yellow_cards}` }))} />
+          <SquadList title="카드" note="퇴장 많은 순 → 경고 많은 순" items={cards.map((p) => ({ p, value: <CardCount yellow={p.total!.yellow_cards} red={p.total!.red_cards + p.total!.second_yellow_cards} />, sub: "" }))} />
         </div>
       </section>
     </Container>
@@ -101,12 +103,27 @@ function RankList({ title, rows, value, sub, teams }: {
   return (
     <Card title={title}>
       <ol>{top.map(line)}</ol>
-      {milanBelow.length > 0 && <ol className="mt-2 border-t border-dashed border-line-2 pt-2">{milanBelow.map(line)}</ol>}
+      {milanBelow.length > 0 && (
+        <div className="mt-2 border-t border-dashed border-line-2 pt-2">
+          <p className="mb-1 text-xs font-semibold text-muted">10위 밖 밀란 선수</p>
+          <ol>{milanBelow.map(line)}</ol>
+        </div>
+      )}
     </Card>
   );
 }
 
-function SquadList({ title, note, items }: { title: string; note: string; items: { p: SquadPlayer; value: string; sub: string }[] }) {
+/** 경고·퇴장 장수를 카드 모양과 숫자로 (숫자만 있으면 무슨 값인지 모름) */
+function CardCount({ yellow, red }: { yellow: number; red: number }) {
+  return (
+    <span className="flex items-center gap-2 font-sans text-sm font-bold">
+      {yellow > 0 && <span className="flex items-center gap-1" title={`경고 ${yellow}장`}><span aria-hidden className="inline-block h-3.5 w-2.5 rounded-[2px] bg-[#f2c200]" />{yellow}<span className="sr-only">장 경고</span></span>}
+      {red > 0 && <span className="flex items-center gap-1" title={`퇴장 ${red}회`}><span aria-hidden className="inline-block h-3.5 w-2.5 rounded-[2px] bg-red" />{red}<span className="sr-only">회 퇴장</span></span>}
+    </span>
+  );
+}
+
+function SquadList({ title, note, items }: { title: string; note: string; items: { p: SquadPlayer; value: React.ReactNode; sub: string }[] }) {
   return (
     <Card title={title} action={<span className="text-xs text-muted">{note}</span>}>
       {items.length === 0 ? <Empty title="해당 선수가 없어요" /> : (
@@ -115,7 +132,7 @@ function SquadList({ title, note, items }: { title: string; note: string; items:
             <li key={p.id} className="flex items-center gap-2.5 border-b border-line py-1.5 text-sm last:border-0">
               <span className="tabular w-5 shrink-0 text-right text-xs text-muted">{i + 1}</span>
               <Link href={`/players/${p.id}`} className="min-w-0 flex-1 truncate hover:text-red-ink">{p.name_ko ?? p.name}</Link>
-              <span className="hidden shrink-0 text-xs text-muted sm:inline">{sub}</span>
+              {sub && <span className="hidden shrink-0 text-xs text-muted sm:inline">{sub}</span>}
               <span className="tabular shrink-0 text-right font-display text-lg leading-none">{value}</span>
             </li>
           ))}

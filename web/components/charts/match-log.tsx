@@ -15,8 +15,13 @@ const PARTICIPATION: Record<string, string> = {
 
 function appearance(r: PlayerMatchRow): string {
   if (r.participation !== "played") return PARTICIPATION[r.participation ?? ""] ?? r.participation ?? "—";
-  if (r.started) return r.sub_off_minute ? `선발 · ${r.sub_off_minute}′ 교체` : "선발 풀타임";
-  return r.sub_on_minute ? `${r.sub_on_minute}′ 투입` : "교체 출전";
+  // Transfermarkt는 하프타임 교체를 46분으로 적는다 (출전시간은 45분) → 숫자 대신 '하프타임'으로
+  if (r.started) {
+    if (!r.sub_off_minute) return "선발 풀타임";
+    return r.sub_off_minute === 46 && r.minutes === 45 ? "선발 · 하프타임 교체" : `선발 · ${r.sub_off_minute}′ 교체`;
+  }
+  if (!r.sub_on_minute) return "교체 출전";
+  return r.sub_on_minute === 46 ? "후반 시작 투입" : `${r.sub_on_minute}′ 투입`;
 }
 
 function roundOf(m: PlayerMatchRow["match"]): string {
@@ -122,8 +127,8 @@ export function MatchLog({ rows, season }: { rows: PlayerMatchRow[]; season: num
                 <tr key={r.match_id} className={`border-b border-line last:border-0 ${played ? "" : "text-muted"}`}>
                   <td className="tabular py-2 pl-3 text-xs sm:pl-0">
                     <span className="mr-1.5 inline-block h-2 w-2 rounded-sm align-middle" style={{ background: COMP_COLOR[r.match.competition_code] }} />
-                    {kstShortDate(r.match.kickoff_at)}
-                    <span className="ml-1 text-muted">{roundOf(r.match)}</span>
+                    {kstShortDate(r.match.kickoff_at)}{" "}
+                    <span className="text-muted">{roundOf(r.match)}</span>
                   </td>
                   <td className="py-2"><span className="mr-1 text-xs text-muted">{r.match.is_home ? "홈" : "원정"}</span>{r.match.opponent_name}</td>
                   <td className="py-2">
@@ -137,8 +142,8 @@ export function MatchLog({ rows, season }: { rows: PlayerMatchRow[]; season: num
                   <td className="tabular py-2 text-right">{r.goals || ""}</td>
                   <td className="tabular py-2 text-right">{r.assists || ""}</td>
                   <td className="py-2 pr-3 text-right sm:pr-0">
-                    {r.yellow_cards ? <span className="inline-block h-3.5 w-2.5 rounded-[2px] bg-[#f2c200] align-middle" title="경고" /> : null}
-                    {r.red_cards ? <span className="ml-0.5 inline-block h-3.5 w-2.5 rounded-[2px] bg-red align-middle" title="퇴장" /> : null}
+                    {r.yellow_cards ? <><span aria-hidden className="inline-block h-3.5 w-2.5 rounded-[2px] bg-[#f2c200] align-middle" title="경고" /><span className="sr-only">경고 {r.yellow_cards}</span></> : null}
+                    {r.red_cards ? <><span aria-hidden className="ml-0.5 inline-block h-3.5 w-2.5 rounded-[2px] bg-red align-middle" title="퇴장" /><span className="sr-only">퇴장</span></> : null}
                   </td>
                 </tr>
               );

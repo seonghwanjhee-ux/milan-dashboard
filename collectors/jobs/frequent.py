@@ -37,6 +37,9 @@ WIKI_WINDOW = timedelta(hours=30)
 WIKI_EVERY = timedelta(hours=3)
 ODDS_BEFORE = timedelta(hours=4)
 ODDS_EVERY = timedelta(hours=3)
+# ESPN은 User-Agent에 'bot'이 들어간 요청을 403으로 막는다 (2026-12-01 확인). 이름을 바꿔 피해 가지 않고 꺼 둔다.
+# 허용된 다른 출전시간 소스를 찾으면 그쪽으로 바꾼다. 다시 켜려면 True.
+ESPN_ENABLED = False
 
 log = logging.getLogger(__name__)
 
@@ -125,12 +128,12 @@ def main() -> int:
     league = db.select("league_results", {"select": "kickoff_at", "season": f"eq.{settings.season}",
                                           "kickoff_at": f"gte.{(now - RESULT_WINDOW).isoformat()}"})
     league = [m for m in league if _t(m["kickoff_at"]) <= now]
-    espn_pending = bool(pending_matches(db, settings.season, now))
+    espn_pending = ESPN_ENABLED and bool(pending_matches(db, settings.season, now))
     has_teams = bool(db.select("teams", {"select": "fd_team_id", "limit": "1"}))
 
     p = plan(now, milan, league, last_success(db), espn_pending, has_teams)
     if args.all:
-        p = Plan(daily=True, football_data=True, wikipedia=True, espn=True, odds=True, crests=not has_teams, why=["--all"])
+        p = Plan(daily=True, football_data=True, wikipedia=True, espn=ESPN_ENABLED, odds=True, crests=not has_teams, why=["--all"])
     log.info("이번 실행: %s", ", ".join(p.why) or "할 일 없음")
 
     ok = True

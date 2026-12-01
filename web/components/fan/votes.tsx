@@ -42,7 +42,7 @@ export function ReactionBar({ id, counts, mine, onToggle }: {
           <button key={e} type="button" onClick={() => onToggle(id, e)} aria-pressed={on}
             className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] ${on ? "border-stamp-red bg-[#fde8e8]" : "border-paper-line hover:border-paper-muted"}`}>
             <span aria-hidden>{e}</span>{n > 0 && <span className="tabular text-paper-ink-2">{n}</span>}
-            <span className="sr-only">{e} {n}개</span>
+            <span className="sr-only">{e}{n > 0 ? ` ${n}개` : ""}</span>
           </button>
         );
       })}
