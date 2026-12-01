@@ -1,5 +1,6 @@
 "use client";
 
+import { sb, useAuth } from "@/lib/auth";
 import { useMemo, useState } from "react";
 import { encodeLineup, FORMATIONS, formationSlots, type Formation } from "@/lib/formation";
 
@@ -118,6 +119,7 @@ export function FormationBuilder({ players, title, onSubmit, initial }: {
           <button type="button" onClick={() => { setPicks(Array(11).fill(null)); setActive(0); }} className="rounded bg-surface-2 px-3 py-1.5 text-sm hover:bg-line">비우기</button>
           <button type="button" onClick={share} disabled={!filled} className="rounded bg-surface-2 px-3 py-1.5 text-sm hover:bg-line disabled:opacity-40">링크 복사</button>
           <button type="button" onClick={saveImage} disabled={!filled} className="rounded bg-surface-2 px-3 py-1.5 text-sm hover:bg-line disabled:opacity-40">이미지 저장</button>
+          <SaveFormation formation={f} picks={picks} onDone={setMsg} />
           {onSubmit && (
             <button type="button" disabled={filled < 11}
               onClick={async () => setMsg(await onSubmit.run(f, picks as number[]))}
@@ -183,4 +185,21 @@ function pitchSvg(f: Formation, xi: (BuilderPlayer | null)[], title?: string): s
     <text x="${pad + 10}" y="${pad + 34}" font-family="Arial Black, Arial, sans-serif" font-size="26" fill="#fff">${esc(title ?? "MY MILAN XI")} · ${f}</text>
     <text x="${W - pad - 10}" y="${H - pad - 12}" text-anchor="end" font-family="sans-serif" font-size="13" fill="rgba(255,255,255,0.6)">MILAN HUB</text>
     ${players}</svg>`;
+}
+
+/** 로그인하면 '내 포메이션'에 저장 (/me에서 다시 열기). 로그인 전엔 버튼이 로그인 안내로 */
+function SaveFormation({ formation, picks, onDone }: { formation: Formation; picks: (number | null)[]; onDone: (m: string) => void }) {
+  const { session, profile } = useAuth();
+  const filled = picks.filter((x) => x != null).length;
+  if (!session || !profile) {
+    return <a href={session ? "/welcome" : "/login?next=/formation"} className="rounded bg-surface-2 px-3 py-1.5 text-sm text-muted hover:bg-line">로그인하고 저장</a>;
+  }
+  const save = async () => {
+    const { error } = await sb().from("saved_formations").insert({
+      user_id: profile.id, formation, players: picks.filter((x): x is number => x != null),
+      name: `${formation} · ${new Date().toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" })}`,
+    });
+    onDone(error ? "저장하지 못했어요 (최대 30개)" : "내 포메이션에 저장했어요 · 내 정보에서 볼 수 있어요");
+  };
+  return <button type="button" onClick={save} disabled={filled < 11} className="rounded bg-surface-2 px-3 py-1.5 text-sm hover:bg-line disabled:opacity-40">내 포메이션 저장</button>;
 }

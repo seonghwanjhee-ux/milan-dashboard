@@ -7,6 +7,7 @@ import { kstDateTime } from "@/lib/format";
 import { CREDIBILITY, TOPIC } from "@/lib/labels";
 import { Empty, Stamp } from "@/components/ui";
 import { ReactionBar, useReactions } from "@/components/fan/votes";
+import { CommentBadge } from "@/components/community/comment-badge";
 
 const TOPICS = ["all", "official", "transfer", "injury", "match", "interview"] as const;
 const CREDS = ["all", "official", "reliable", "rumor"] as const;
@@ -98,7 +99,10 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
                     <span>·</span>
                     <a href={n.url} target="_blank" rel="noreferrer" className="font-bold text-stamp-red hover:underline">원문 보기</a>
                   </p>
-                  <div className="mt-2"><ReactionBar id={n.id} counts={reactions.counts[n.id]} mine={reactions.mine[n.id]} onToggle={reactions.toggle} /></div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <ReactionBar id={n.id} counts={reactions.counts[n.id]} mine={reactions.mine[n.id]} onToggle={reactions.toggle} />
+                    <CommentBadge kind="news" targetKey={`news:${n.id}`} className="border-paper-line text-paper-muted hover:text-paper-ink" />
+                  </div>
                   {(n.related.length > 0 || n.players.length > 0) && (
                     <div className="mt-1.5 flex flex-wrap items-start gap-x-3 gap-y-1 text-[13px] text-paper-muted">
                       {n.related.length > 0 && (

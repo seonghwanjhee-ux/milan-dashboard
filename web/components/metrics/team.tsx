@@ -5,6 +5,7 @@ import {
 } from "@/lib/metrics";
 import { ScopeChip } from "@/components/scope-chip";
 import { Card } from "@/components/ui";
+import { CommentBadge } from "@/components/community/comment-badge";
 
 /** 두 범위를 다 그려 두고 토글로 하나만 (globals.css .scope-sa/.scope-all) */
 function ByScope({ render }: { render: (s: Scope) => React.ReactNode }) {
@@ -61,12 +62,12 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
   const chip = <ScopeChip />;
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <Card title="시간대별 득실" scope={chip} action={<span className="text-xs text-muted">15분 단위</span>}>
+      <Card title="시간대별 득실" scope={chip} action={<CommentBadge kind="chart" targetKey="stats:goals_by_15" />}>
         <ByScope render={(s) => <GoalsBy15 matches={finishedIn(matches, s)} events={events} />} />
         <p className="mt-3 text-xs text-muted">전반·후반 추가시간 골은 45분·90분 구간에 넣었어요. 득점 시간: 위키백과 경기 기록.</p>
       </Card>
 
-      <Card title="선제골 · 선실점" scope={chip}>
+      <Card title="선제골 · 선실점" scope={chip} action={<CommentBadge kind="chart" targetKey="stats:first_goal" />}>
         <ByScope render={(s) => {
           const f = firstGoal(finishedIn(matches, s), events);
           return (
@@ -103,7 +104,7 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
         </ul>
       </Card>
 
-      <Card title="포메이션별 성적" scope={chip} action={<span className="text-xs text-muted">실제 선발 기준</span>}>
+      <Card title="포메이션별 성적" scope={chip} action={<CommentBadge kind="chart" targetKey="stats:formations" />}>
         <ByScope render={(s) => {
           const rows = byFormation(finishedIn(matches, s), lineups);
           return rows.length ? (

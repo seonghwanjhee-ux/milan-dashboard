@@ -1,6 +1,6 @@
 "use client";
 
-import { createClient } from "@supabase/supabase-js";
+import { sb } from "./auth";
 import { useCallback, useEffect, useState } from "react";
 import { deviceId, usePref } from "./prefs";
 
@@ -9,9 +9,7 @@ import { deviceId, usePref } from "./prefs";
  *   cast_vote(종류, 대상, 기기 ID, 선택) / fan_results(종류, 대상)
  * 표 자체는 읽거나 쓸 수 없다. 기기 ID는 DB에서 해시로만 저장된다.
  */
-const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-});
+// 로그인 세션이 있으면 함께 보낸다 → 승부 예측이 랭킹에 들어간다 (익명도 그대로 가능)
 
 export type VoteKind = "reaction" | "motm" | "score" | "lineup";
 
@@ -29,13 +27,13 @@ export function useFanVote<R, C>(kind: VoteKind, target: number) {
 
   useEffect(() => {
     let alive = true;
-    sb.rpc("fan_results", { p_kind: kind, p_target: target }).then(({ data }) => { if (alive && data) setResults(data as R); });
+    sb().rpc("fan_results", { p_kind: kind, p_target: target }).then(({ data }) => { if (alive && data) setResults(data as R); });
     return () => { alive = false; };
   }, [kind, target]);
 
   const vote = useCallback(async (choice: C, undo = false) => {
     setError("");
-    const { data, error: e } = await sb.rpc("cast_vote", { p_kind: kind, p_target: target, p_device: deviceId(), p_choice: choice });
+    const { data, error: e } = await sb().rpc("cast_vote", { p_kind: kind, p_target: target, p_device: deviceId(), p_choice: choice });
     if (e) { setError(ERRORS[e.message] ?? "저장하지 못했어요. 잠시 뒤 다시 해 주세요"); return false; }
     setResults(data as R);
     setMine(undo ? null : choice);
@@ -48,11 +46,11 @@ export function useFanVote<R, C>(kind: VoteKind, target: number) {
 /** 뉴스 목록의 반응 수를 한 번에 */
 export async function reactionCounts(ids: number[]): Promise<Record<string, Record<string, number>>> {
   if (ids.length === 0) return {};
-  const { data } = await sb.rpc("fan_reaction_counts", { p_ids: ids.slice(0, 100) });
+  const { data } = await sb().rpc("fan_reaction_counts", { p_ids: ids.slice(0, 100) });
   return (data ?? {}) as Record<string, Record<string, number>>;
 }
 
 export async function react(articleId: number, emoji: string): Promise<Record<string, number> | null> {
-  const { data, error } = await sb.rpc("cast_vote", { p_kind: "reaction", p_target: articleId, p_device: deviceId(), p_choice: { emoji } });
+  const { data, error } = await sb().rpc("cast_vote", { p_kind: "reaction", p_target: articleId, p_device: deviceId(), p_choice: { emoji } });
   return error ? null : (data as Record<string, number>);
 }

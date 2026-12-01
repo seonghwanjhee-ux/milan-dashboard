@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { MilanCrest } from "./milan-crest";
 import { NavLinks } from "./nav-links";
+import { AuthButton } from "./auth/auth-button";
 import { getLastUpdated } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
 import { SOURCE } from "@/lib/labels";
@@ -20,9 +21,10 @@ export async function Header() {
           </span>
         </Link>
         <NavLinks items={NAV} />
-        <p className="text-xs text-muted" title={updated.map((u) => `${SOURCE[u.source] ?? u.source}: ${kstDateTime(u.finishedAt)}`).join("\n")}>
+        <p className="hidden text-xs text-muted sm:block" title={updated.map((u) => `${SOURCE[u.source] ?? u.source}: ${kstDateTime(u.finishedAt)}`).join("\n")}>
           {latest ? <>갱신 <span className="tabular">{kstDateTime(latest.finishedAt)}</span> KST</> : "수집 전"}
         </p>
+        <div className="ml-auto"><AuthButton /></div>
       </div>
     </header>
   );
@@ -40,7 +42,11 @@ export function Footer() {
           Transfermarkt (시장가치·계약·출전시간·경기별 기록 — 자동 수집이 막혀 마지막 수집분),
           Understat (xG, 복구 대기 중), Wikimedia Commons (선수 사진). 연봉은 공개 보도 기반 추정치 · 모든 시각은 KST
         </p>
-        <p className="mt-1"><Link href="/credits" className="underline-offset-2 hover:text-ink hover:underline">사진 출처·라이선스</Link></p>
+        <p className="mt-1 flex flex-wrap justify-center gap-x-3">
+          <Link href="/credits" className="underline-offset-2 hover:text-ink hover:underline">사진 출처·라이선스</Link>
+          <Link href="/privacy" className="font-semibold underline-offset-2 hover:text-ink hover:underline">개인정보처리방침</Link>
+          <Link href="/terms" className="underline-offset-2 hover:text-ink hover:underline">이용약관</Link>
+        </p>
         {/* 피드백 폼 주소를 lib/site.ts에 넣으면 나타난다 */}
         {hasForm && (
           <p className="mt-2">

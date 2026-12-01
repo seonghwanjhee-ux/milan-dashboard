@@ -5,6 +5,9 @@ import { Suspense } from "react";
 import { getFx, getMatches, getPlayer, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquad, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
 import { countdowns } from "@/lib/metrics";
 import { PlayerMetricsCard } from "@/components/metrics/player";
+import { CommentBadge } from "@/components/community/comment-badge";
+import { PlayerFanRatings } from "@/components/community/ratings";
+import { ThreadView } from "@/components/community/thread";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { age, euro, krwEok, num, plainDate, weeklyGbp } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION, POSITION_ABBR, POSITION_GROUP } from "@/lib/labels";
@@ -64,6 +67,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
           style={{ background: "repeating-linear-gradient(90deg, var(--black) 0 48px, transparent 48px 96px)", clipPath: "polygon(18% 0, 100% 0, 100% 100%, 0 100%)", opacity: 0.85 }} />
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 22% 40%, rgba(255,255,255,0.18), rgba(255,255,255,0) 55%)" }} />
         <FavoriteButton id={p.id} name={p.name_ko ?? p.name} className="absolute right-3 top-3 z-10" />
+        <CommentBadge kind="player" targetKey={`player:${p.id}`} className="absolute right-14 top-3.5 z-10 border-white/40 bg-black/30 text-white" />
         <div className="relative flex flex-wrap items-end gap-x-6 gap-y-4 p-6 sm:p-8">
           {p.photo && (
             <div className="relative h-[150px] w-[120px] shrink-0 -rotate-2 overflow-hidden rounded-md border-4 border-cream bg-black shadow-lg sm:h-[180px] sm:w-[144px]">
@@ -191,6 +195,10 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
         {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없습니다" />}
       </Card>
 
+      <Card title="팬 평점" action={<span className="text-xs text-muted">경기 후 경기 상세에서</span>}>
+        <PlayerFanRatings playerId={p.id} />
+      </Card>
+
       <PlayerMetricsCard player={{ id: p.id, name: p.name, name_ko: p.name_ko, total, statsByComp: Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])) }}
         matches={matches} pms={pms} events={events}
         countdown={countdowns(squad).filter((c) => c.player.id === p.id).map((c) => c.text)} />
@@ -243,6 +251,11 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
           출처: <a className="underline-offset-2 hover:underline" href={`https://www.transfermarkt.com/-/profil/spieler/${tmId}`} target="_blank" rel="noreferrer">Transfermarkt</a>
         </p>
       )}
+      <div id="talk" className="scroll-mt-24">
+        <Card title="선수 이야기">
+          <ThreadView kind="player" targetKey={`player:${p.id}`} title={`${p.name_ko ?? p.name} 이야기`} />
+        </Card>
+      </div>
     </Container>
   );
 }

@@ -7,6 +7,8 @@ import {
   type Lineup, type MatchDetail, type MatchEvent, type MatchPlayerRow, type Team, type TeamStats,
 } from "@/lib/data";
 import { eventMinutes, SubImpact, Timeline } from "@/components/match/report";
+import { MatchTalk } from "@/components/community/match-talk";
+import { FanRatings } from "@/components/community/ratings";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { TeamCrest } from "@/components/brand";
@@ -129,11 +131,36 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         </div>
       )}
 
+      {finished && (
+        <Card title="팬 평점" action={<span className="text-xs text-muted">경기 후 72시간 · 로그인 · 1~10점</span>}>
+          <FanRatings matchId={m.id} open={ratingOpen(m.kickoff_at)} players={ratingPlayers(players, lineup)} />
+        </Card>
+      )}
+
+      <div id="talk" className="scroll-mt-24">
+        <Card title="경기 스레드" action={<span className="text-xs text-muted">읽기는 누구나 · 쓰기는 로그인</span>}>
+          <MatchTalk matchId={m.id} title={`${m.opponent_name}전`} />
+        </Card>
+      </div>
+
       <Card title="밀란 선수 기록" action={players[0] ? <span className="text-xs text-muted">{sourceName(players[0].source)}</span> : null}>
         {players.length ? <PlayerTable rows={players} events={events} /> : <Empty title="선수 기록이 아직 없어요" />}
       </Card>
     </Container>
   );
+}
+
+/** 평점 기간: 킥오프 + 74시간 (경기 끝나고 약 72시간). 캐시된 MatchView 안에서만 부른다. DB 함수가 다시 확인한다 */
+function ratingOpen(kickoff: string): boolean {
+  return new Date(kickoff).getTime() + 74 * 3600_000 > Date.now();
+}
+
+/** 평점 후보: 출전 기록 + 실제 선발 (어느 선수가 대상인지는 DB가 최종 결정) */
+function ratingPlayers(rows: MatchPlayerRow[], lineup: Lineup | null) {
+  const out = new Map<number, { id: number; name: string; shirt: number | null }>();
+  for (const r of rows) if (r.participation === "played") out.set(r.player_id, { id: r.player_id, name: r.player?.name_ko ?? r.player?.name ?? String(r.player_id), shirt: r.player?.shirt_number ?? null });
+  for (const p of lineup?.kind === "actual" ? lineup.players : []) if (p.player_id && !out.has(p.player_id)) out.set(p.player_id, { id: p.player_id, name: p.name_ko ?? p.name, shirt: p.shirt });
+  return [...out.values()];
 }
 
 function sourceName(source: string): string {

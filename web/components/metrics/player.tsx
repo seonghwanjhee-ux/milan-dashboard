@@ -6,6 +6,7 @@ import {
 } from "@/lib/metrics";
 import { ScopeChip } from "@/components/scope-chip";
 import { Card } from "@/components/ui";
+import { CommentBadge } from "@/components/community/comment-badge";
 
 const statsOf = (p: SquadPlayer, s: Scope): SeasonStats | null => (s === "SA" ? p.statsByComp.SA ?? null : p.total);
 const nameOf = (p: Pick<SquadPlayer, "name" | "name_ko">) => p.name_ko ?? p.name;
@@ -31,7 +32,7 @@ function CoverageNote({ matches, pms }: { matches: Match[]; pms: SeasonPlayerMat
 /** 출전 시 팀 성적 + 온/오프 득실 (통계 페이지) */
 export function PlayerImpactTable({ squad, matches, pms, events }: { squad: SquadPlayer[]; matches: Match[]; pms: SeasonPlayerMatch[]; events: SeasonEvent[] }) {
   return (
-    <Card title="출전 시 팀 성적" scope={<ScopeChip />} action={<span className="text-xs text-muted">{MIN_MINUTES}분 미만은 회색</span>}>
+    <Card title="출전 시 팀 성적" scope={<ScopeChip />} action={<CommentBadge kind="chart" targetKey="stats:player_impact" />}>
       <ByScope render={(s) => {
         const fin = finishedIn(matches, s);
         const rows = squad.map((p) => ({ p, i: playerImpact(p.id, fin, pms, events) })).filter((x) => x.i.games > 0)
@@ -66,7 +67,8 @@ export function PlayerImpactTable({ squad, matches, pms, events }: { squad: Squa
           </div>
         );
       }} />
-      <div className="mt-3"><CoverageNote matches={matches} pms={pms} /></div>
+      <p className="mt-3 text-xs text-muted">{MIN_MINUTES}분 미만은 회색.</p>
+      <div className="mt-1"><CoverageNote matches={matches} pms={pms} /></div>
     </Card>
   );
 }
@@ -120,7 +122,7 @@ export function AgeMinutesScatter({ squad }: { squad: SquadPlayer[] }) {
 /** 연봉 대비 공격포인트·출전시간 (연봉은 추정치) */
 export function SalaryValue({ squad }: { squad: SquadPlayer[] }) {
   return (
-    <Card title="연봉 대비 기여" scope={<ScopeChip />} action={<span className="text-xs text-muted">연봉 100만 유로당</span>}>
+    <Card title="연봉 대비 기여" scope={<ScopeChip />} action={<CommentBadge kind="chart" targetKey="stats:salary_value" />}>
       <ByScope render={(s) => {
         const rows = squad.filter((p) => p.salary_net_eur && (statsOf(p, s)?.minutes ?? 0) >= MIN_MINUTES)
           .map((p) => {

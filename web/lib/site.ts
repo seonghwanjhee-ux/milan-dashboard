@@ -4,6 +4,10 @@ export const SITE = {
   tagline: "Dal 1899 · per i tifosi coreani",
   description: "AC밀란 경기·선수·부상·계약·시장가치·뉴스를 한국어로 모은 비영리 팬 대시보드",
   feedbackFormUrl: "[FEEDBACK_FORM_URL]",
+  /** 개인정보처리방침 문의 이메일 — 정해지면 여기만 바꾼다 */
+  contactEmail: "[CONTACT_EMAIL]",
+  /** 동의한 약관 버전 (내용을 바꾸면 올린다) */
+  termsVersion: "2026-12-03",
 };
 
 export const NAV = [
