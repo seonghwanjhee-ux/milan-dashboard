@@ -1,5 +1,5 @@
 import Image from "next/image";
-import type { Background, Match, Team } from "@/lib/data";
+import type { Background, Match, MatchPhase, Team } from "@/lib/data";
 import { MILAN_FD_ID } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, COMPETITION_IT, STAGE, STAGE_IT } from "@/lib/labels";
@@ -11,6 +11,38 @@ function headline(m: Match): string {
   return m.stage ? `${comp} · ${STAGE_IT[m.stage] ?? m.stage}` : comp;
 }
 
+/**
+ * 히어로 큰 제목 (두 줄) + 한국어 한 줄. 경기 주기에 따라 바뀐다.
+ * 우선순위: 경기 당일 > 경기 끝나고 24시간 > 킥오프 48시간 전 > 이적시장 > 평소(다음 경기 카운트다운)
+ */
+function title(phase: MatchPhase, next: Match | null, last: Match | undefined, days: number | null): { lines: [string, string]; ko: string } {
+  if (phase.kind === "today") return { lines: ["OGGI SI", "GIOCA"], ko: "오늘은 경기 날" };
+  if (phase.kind === "post" && last) {
+    const score = `${last.milan_goals}-${last.opponent_goals}`;
+    return last.result === "W"
+      ? { lines: ["VITTORIA", score], ko: `${last.opponent_name}전 ${last.milan_goals}:${last.opponent_goals} 승리` }
+      : { lines: ["SI", "RIPARTE"], ko: `${last.opponent_name}전 ${last.milan_goals}:${last.opponent_goals} ${last.result === "D" ? "무승부" : "패배"} · 다시 시작` };
+  }
+  const countdown = next && days != null && days > 0
+    ? { lines: [days === 1 ? "MANCA" : "MANCANO", days === 1 ? "1 GIORNO" : `${days} GIORNI`] as [string, string], ko: `다음 경기까지 ${days}일` }
+    : null;
+  if (phase.kind === "pre" && countdown) return countdown;
+  if (phase.kind === "mercato") return { lines: ["CALCIO", "MERCATO"], ko: "이적시장 기간" };
+  return countdown ?? { lines: ["FORZA", "MILAN"], ko: "" };
+}
+
+/** 위 이탈리아어 제목의 한국어 (예: 세리에A 14라운드) */
+function headlineKo(m: Match): string {
+  const comp = COMPETITION[m.competition_code] ?? m.competition_name;
+  if (m.matchday) return `${comp} ${m.matchday}라운드`;
+  return m.stage ? `${comp} ${STAGE[m.stage] ?? m.stage}` : comp;
+}
+
+/** 경기 후 한 줄 (점수는 바로 위 한국어 제목에 있어서 반복하지 않는다) */
+function review(): string {
+  return "경기 기록·팬 MOTM 투표는 아래 '경기 결과'에서.";
+}
+
 function intro(m: Match, missing: number, form: string): string {
   const where = m.is_home ? "산 시로에서" : "원정에서";
   const round = m.matchday ? `${COMPETITION[m.competition_code] ?? m.competition_name} ${m.matchday}라운드` :
@@ -19,10 +51,12 @@ function intro(m: Match, missing: number, form: string): string {
 }
 
 /** 오늘(OGGI): 큰 제목 + 다음 경기 티켓. 오른쪽에 빨강·검정 세로 줄무늬 */
-export function Hero({ next, missing, recent, daysToNext, teams, background }: {
+export function Hero({ next, missing, recent, daysToNext, teams, background, phase }: {
   next: Match | null; missing: number; recent: Match[]; daysToNext: number | null;
-  teams: Record<number, Team>; background: Background | null;
+  teams: Record<number, Team>; background: Background | null; phase: MatchPhase;
 }) {
+  const last = recent.at(-1);
+  const t = title(phase, next, last, daysToNext);
   const milan = teams[MILAN_FD_ID];
   const opponent = next?.opponent_fd_id ? teams[next.opponent_fd_id] : null;
   const crest = (t: Team | null | undefined, name?: string) => <TeamCrest team={t} name={name} size={56} slot={{ w: 56, h: 68, tone: "paper" }} />;
@@ -42,9 +76,18 @@ export function Hero({ next, missing, recent, daysToNext, teams, background }: {
         style={{ background: "repeating-linear-gradient(90deg, var(--red) 0 64px, var(--surface) 64px 128px)", clipPath: "polygon(14% 0, 100% 0, 100% 100%, 0 100%)" }} />
       <div className="relative mx-auto flex max-w-[1240px] flex-wrap items-center gap-10 px-4 pb-16 pt-14 sm:px-6">
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-[18px]">
-          <p className="font-label text-xl font-semibold text-red-ink">{next ? headline(next) : "Stagione"}</p>
-          <h1 className="font-display text-[clamp(56px,8vw,104px)] leading-[0.95]">FORZA<br />MILAN</h1>
+          <p className="font-label text-xl font-semibold text-red-ink">
+            {next ? headline(next) : "Stagione"}
+            {next && <span className="ml-2 font-sans text-sm font-medium text-ink-2">{headlineKo(next)}</span>}
+          </p>
+          <div>
+            <h1 className="font-display text-[clamp(56px,8vw,104px)] leading-[0.95]" aria-label={t.ko || "FORZA MILAN"}>
+              {t.lines[0]}<br />{t.lines[1]}
+            </h1>
+            {t.ko && <p aria-hidden className="mt-2 font-label text-lg font-semibold text-red-ink">{t.ko}</p>}
+          </div>
           <p className="max-w-[460px] text-[17px] leading-relaxed text-ink-2">
+            {phase.kind === "post" && last ? `${review()} ` : ""}
             {next ? intro(next, missing, form) : "예정된 경기가 없어요. 시즌 기록과 뉴스를 둘러보세요."}
           </p>
         </div>

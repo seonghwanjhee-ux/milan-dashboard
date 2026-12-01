@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
+import { useScope } from "@/components/scope";
 import type { SeasonStats, SquadPlayer } from "@/lib/data";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { euro, num, plainDate, weeklyGbp } from "@/lib/format";
@@ -54,7 +55,13 @@ function SortHeader({ k, sort, onToggle, children, className = "" }: {
 
 export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadPlayer[]; minutesAsOf?: string | null; eurToGbp?: number | null }) {
   const comps = useMemo(() => sortComps([...new Set(players.flatMap((p) => Object.keys(p.statsByComp)))]), [players]);
-  const [comp, setComp] = useState<string>(TOTAL);
+  // 총계·세리에A 탭은 사이트 전체 기록 범위 설정(홈·통계의 토글)과 같은 값. 유로파·코파는 이 표에서만
+  const [scope, setScope] = useScope();
+  const [other, setOther] = useState<string | null>(null);
+  const comp = other ?? (scope === "SA" ? "SA" : TOTAL);
+  const setComp = (c: string) => {
+    if (c === TOTAL || c === "SA") { setScope(c === "SA" ? "SA" : "ALL"); setOther(null); } else setOther(c);
+  };
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("ALL");
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "position", asc: true });
   const showXg = comp === "SA";
@@ -83,7 +90,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
             <button key={c} type="button" role="tab" aria-selected={comp === c} onClick={() => setComp(c)}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
               {c !== TOTAL && <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[c] }} />}
-              {c === TOTAL ? "총계" : COMPETITION[c] ?? c}
+              {c === TOTAL ? "전 대회" : COMPETITION[c] ?? c}
             </button>
           ))}
         </div>
@@ -160,7 +167,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
       </div>
       <p className="mt-3 text-xs leading-relaxed text-muted">
         {comp === TOTAL
-          ? <>총계 = {comps.map((c) => COMPETITION[c] ?? c).join(" + ")}. 출전시간 아래 막대는 대회별 비율입니다.</>
+          ? <>전 대회 = {comps.map((c) => COMPETITION[c] ?? c).join(" + ")}. 출전시간 아래 막대는 대회별 비율입니다.</>
           : <>{COMPETITION[comp] ?? comp} 기록만 표시합니다.</>}
         {" "}출장·골·도움·카드는 위키백과, 출전시간·시장가치·계약은 Transfermarkt
         {minutesAsOf ? ` ${minutesAsOf} 기준` : ""}(자동 수집이 막혀 지금은 갱신이 멈춰 있어요). 연봉은 Calcio e Finanza 추정치(세후·보너스 제외), 아래 작은 글씨는 프리미어리그식 주급(세전 연봉 ÷ 52주, ECB 환율로 파운드 환산).

@@ -35,7 +35,7 @@ export default async function MatchesPage() {
   return (
     <Container className="flex flex-col gap-6 pb-[72px] pt-10">
       <h1 className="sr-only">경기 데이터</h1>
-      <SectionLabel title="PARTITE" tone="red"
+      <SectionLabel title="PARTITE" ko="경기" tone="red"
         sub={`${season}-${String(season + 1).slice(2)} 시즌 · ${counts.map(([c, n]) => `${COMPETITION[c] ?? c} ${n}`).join(" · ")}`} />
 
       <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">

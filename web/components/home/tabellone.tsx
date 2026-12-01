@@ -1,15 +1,16 @@
+import { ScopeChip } from "@/components/scope-chip";
 import type { CupStandings, Match, MatchOverview, Standings, Team } from "@/lib/data";
 import { MiniStandings } from "./mini-standings";
 import { num } from "@/lib/format";
 import { ResultBadge, SectionLabel } from "@/components/ui";
 
-function Panel({ label, children, foot, footTone = "muted" }: {
-  label: string; children: React.ReactNode; foot?: string; footTone?: "muted" | "good" | "bad";
+function Panel({ label, children, foot, footTone = "muted", scope }: {
+  label: string; children: React.ReactNode; foot?: string; footTone?: "muted" | "good" | "bad"; scope?: React.ReactNode;
 }) {
   const footColor = footTone === "good" ? "text-good" : footTone === "bad" ? "text-red-ink" : "text-muted";
   return (
     <div className="rounded-lg border border-line bg-surface px-5 py-[18px]">
-      <p className="text-[13px] text-muted">{label}</p>
+      <p className="flex items-center gap-1.5 text-[13px] text-muted">{label}{scope}</p>
       <div className="mt-1.5">{children}</div>
       {foot && <p className={`mt-1.5 text-[13px] ${footColor}`}>{foot}</p>}
     </div>
@@ -33,7 +34,7 @@ export function Tabellone({ standings, overview, teams, el }: {
 
   return (
     <section id="tabellone" className="flex flex-col gap-[18px]">
-      <SectionLabel title="TABELLONE" sub="전광판 스타일 핵심 지표 · 세리에A" />
+      <SectionLabel title="TABELLONE" ko="전광판" scope={<ScopeChip fixed="SA" />} sub="핵심 지표" />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
         <Panel label="리그 순위" foot={rankFoot} footTone={change ? (change > 0 ? "good" : "bad") : "muted"}>
           <p className="font-display text-[52px] leading-none text-red-ink">{m?.position ?? "—"}<span className="text-[22px] text-ink"> 위</span></p>
@@ -41,7 +42,7 @@ export function Tabellone({ standings, overview, teams, el }: {
         <Panel label="승점" foot={m ? `${m.played}경기 ${m.won}승 ${m.draw}무 ${m.lost}패` : undefined}>
           <p className="font-display text-[52px] leading-none">{m ? m.points : "—"}</p>
         </Panel>
-        <Panel label="최근 5경기 (전 대회)" foot={last ? `왼쪽이 오래된 경기 · 최근 ${last.opponent_name}전 ${last.milan_goals}:${last.opponent_goals}` : undefined}>
+        <Panel label="최근 5경기" scope={<ScopeChip fixed="ALL" />} foot={last ? `왼쪽이 오래된 경기 · 최근 ${last.opponent_name}전 ${last.milan_goals}:${last.opponent_goals}` : undefined}>
           <div className="mt-1.5 flex gap-1.5">
             {overview.recent.length ? overview.recent.map((r: Match) => (
               <span key={r.id} title={`${r.opponent_name} ${r.milan_goals}:${r.opponent_goals}`}><ResultBadge result={r.result} size="lg" /></span>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  getBackground, getCupStandings, getCurrentAbsences, getH2H, getLeaguePace, getLineups, getMatches, getMatchOverview, getNews,
+  getBackground, getCupStandings, getCurrentAbsences, getH2H, getLeaguePace, getLineups, getMatchDetail, getMatches, getMatchOverview, getNews,
   getOdds, getSeason, getSquad, getStandings, getTeams, getTodayKst,
 } from "@/lib/data";
 import { POSITION_ABBR } from "@/lib/labels";
@@ -12,7 +12,9 @@ import { Formazione } from "@/components/home/formazione";
 import { Coro, Hero } from "@/components/home/hero";
 import { HomeSections } from "@/components/home/home-sections";
 import { Prossime } from "@/components/home/prossime";
+import { Risultato } from "@/components/home/risultato";
 import { SquadAlbum } from "@/components/home/rosa";
+import { ScopeToggle } from "@/components/scope";
 import { Tabellone } from "@/components/home/tabellone";
 import { Container, SectionLabel } from "@/components/ui";
 
@@ -42,21 +44,27 @@ export default async function HomePage() {
       id: p.id, name: p.name_ko ?? p.name, shirt: p.shirt_number, photoUrl: p.photo?.url ?? null,
       pos: p.position ? POSITION_ABBR[p.position] ?? p.position : "—",
       goals: p.total?.goals ?? 0, assists: p.total?.assists ?? 0, minutes: p.total?.minutes ?? 0,
+      sa: { goals: p.statsByComp.SA?.goals ?? 0, assists: p.statsByComp.SA?.assists ?? 0, minutes: p.statsByComp.SA?.minutes ?? 0 },
       status: st.detail ? `${st.label} · ${st.detail}` : st.label, statusTone: st.tone === "good" ? "good" : st.tone === "warn" ? "warn" : "bad",
     };
   });
 
+  // 경기 끝나고 24시간: 결과·리뷰를 맨 위에
+  const phase = overview.phase;
+  const reviewDetail = phase.kind === "post" && last ? await getMatchDetail(last.id) : null;
+
   const sections = [
+    reviewDetail && last && { id: "risultato", label: "경기 결과 (경기 후 24시간)", pinned: true, node: <Risultato match={last} stats={reviewDetail.stats} teams={teams} /> },
     formazione && { id: "formazione", label: "예상·지난 라인업", node: <Formazione lineup={formazione.lineup} match={formazione.match} /> },
     { id: "prossime", label: "다가오는 경기", node: <Prossime upcoming={upcoming} teams={teams} h2h={h2h} standings={standings} pace={pace} today={today} odds={odds} /> },
     { id: "tabellone", label: "전광판·순위", node: <Tabellone standings={standings} overview={overview} teams={teams} el={el} /> },
     {
       id: "rosa", label: "스쿼드 스티커 앨범", node: (
         <section id="rosa" className="flex flex-col gap-[18px]">
-          <SectionLabel title="LA ROSA" tone="red" sub={`1군 ${squad.length}명 · 포지션별 스티커 앨범 · ☆로 즐겨찾기`}
+          <SectionLabel title="LA ROSA" ko="스쿼드" tone="red" scope={<ScopeToggle />} sub={`1군 ${squad.length}명 · 포지션별 스티커 앨범 · ☆로 즐겨찾기`}
             action={<Link href="/players" className={more}>기록 표로 보기 →</Link>} />
           <SquadAlbum squad={squad} season={season} />
-          <p className="text-[13px] text-faint">숫자는 이번 시즌 전 대회 합계예요. 카드 왼쪽 위 번호는 앨범 번호처럼 매긴 순서예요.</p>
+          <p className="text-[13px] text-faint">숫자는 위 토글에 따라 이번 시즌 세리에A 또는 전 대회 기록이에요. 카드 왼쪽 위 번호는 앨범 번호처럼 매긴 순서예요.</p>
         </section>
       ),
     },
@@ -71,21 +79,35 @@ export default async function HomePage() {
     {
       id: "notizie", label: "뉴스", node: (
         <section id="notizie" className="flex flex-col gap-[18px]">
-          <SectionLabel title="NOTIZIE" sub="이탈리아 현지 뉴스, 한국어 3줄 요약"
+          <SectionLabel title="NOTIZIE" ko="뉴스" sub="이탈리아 현지 뉴스, 한국어 3줄 요약"
             action={<Link href="/news" className={more}>전체 뉴스 →</Link>} />
           <NewsFeed items={news} limit={4} compact />
         </section>
       ),
     },
-  ].filter((s): s is { id: string; label: string; node: React.JSX.Element } => !!s);
+  ].filter((s): s is { id: string; label: string; node: React.JSX.Element; pinned?: boolean } => !!s);
+
+  // 기본 순서 (화면 구성에서 직접 바꾼 순서가 있으면 그게 우선)
+  //  킥오프 48시간 전·경기 당일: 다음 경기 프리뷰(예상 라인업·결장·상대 전적·승부 예측)가 위로
+  //  경기 끝나고 24시간: 경기 결과 → 뉴스 → 다음 경기
+  //  평소: 뉴스·부상 소식이 위로
+  const ORDER: Record<string, string[]> = {
+    pre: ["formazione", "prossime", "assenze", "notizie", "tabellone", "rosa"],
+    today: ["formazione", "prossime", "assenze", "notizie", "tabellone", "rosa"],
+    post: ["risultato", "notizie", "tabellone", "prossime", "formazione", "assenze", "rosa"],
+    normal: ["notizie", "assenze", "prossime", "formazione", "tabellone", "rosa"],
+    mercato: ["notizie", "assenze", "prossime", "formazione", "tabellone", "rosa"],
+  };
+  const rank = (id: string) => { const i = ORDER[phase.kind].indexOf(id); return i < 0 ? 99 : i; };
+  const ordered = [...sections].sort((a, b) => rank(a.id) - rank(b.id));
 
   return (
     <>
-      <Hero next={overview.next} missing={missing} recent={overview.recent} daysToNext={overview.daysToNext} teams={teams} background={heroBg} />
+      <Hero next={overview.next} missing={missing} recent={overview.recent} daysToNext={overview.daysToNext} teams={teams} background={heroBg} phase={phase} />
       <Coro />
       <Container className="flex flex-col gap-14 pb-[72px] pt-12">
         <FavoritesStrip players={favPlayers} />
-        <HomeSections sections={sections} />
+        <HomeSections sections={ordered} />
       </Container>
     </>
   );

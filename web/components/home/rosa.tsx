@@ -1,9 +1,10 @@
+import { Scoped } from "@/components/scope-chip";
 import Image from "next/image";
 import Link from "next/link";
-import type { SquadPlayer } from "@/lib/data";
+import type { SquadPlayer, SeasonStats } from "@/lib/data";
 import { initials, num, plainDate } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION_ABBR } from "@/lib/labels";
-import { yellowWarnings } from "@/lib/status";
+import { absenceType, yellowWarnings } from "@/lib/status";
 import { PhotoCredit } from "@/components/brand";
 import { FavoriteButton } from "@/components/favorites";
 import { MilanCrest } from "@/components/milan-crest";
@@ -20,8 +21,9 @@ function cardName(p: SquadPlayer): string {
 function status(p: SquadPlayer): { text: string; color: string } {
   if (p.absence) {
     const until = p.absence.until_on ? `${plainDate(p.absence.until_on, false)} 복귀 예상` : "복귀일 미정";
-    const why = p.absence.kind === "suspension" ? "징계" : injuryKo(p.absence.reason);
-    return { text: `${why} · ${until}`, color: "text-stamp-red" };
+    const t = absenceType(p.absence);
+    const why = t.key === "suspension" ? "징계" : injuryKo(p.absence.reason);
+    return { text: `${why} · ${until}`, color: t.stamp === "red" ? "text-stamp-red" : t.stamp === "amber" ? "text-stamp-amber" : "text-paper-ink" };
   }
   const w = yellowWarnings(p.statsByComp)[0];
   if (w) return { text: `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장 · 다음 경고 시 결장`, color: "text-stamp-amber" };
@@ -62,11 +64,11 @@ export function SquadAlbum({ squad, season }: { squad: SquadPlayer[]; season: nu
 
 export function StickerCard({ p, index, season }: { p: SquadPlayer; index: number; season: number }) {
   const st = status(p);
-  const s = p.total;
-  const isGk = p.position_group === "GK";
-  const stats = isGk
-    ? [["출장", s?.appearances], ["분", s?.minutes], ["경고", s?.yellow_cards]]
-    : [["골", s?.goals], ["도움", s?.assists], ["분", s?.minutes]];
+  const all = p.total, sa = p.statsByComp.SA;
+  const keys: [string, keyof SeasonStats][] = p.position_group === "GK"
+    ? [["출장", "appearances"], ["분", "minutes"], ["경고", "yellow_cards"]]
+    : [["골", "goals"], ["도움", "assists"], ["분", "minutes"]];
+  const fmt = (s: SeasonStats | null | undefined, k: keyof SeasonStats) => (s ? num(s[k]) : all ? "0" : "—");
   return (
     <div className="relative flex min-w-0 flex-col rounded-xl bg-cream p-2 text-paper-ink transition-transform hover:-translate-y-1 sm:p-2.5"
       style={{ transform: `rotate(${TILTS[index % TILTS.length]}deg)` }}>
@@ -83,9 +85,15 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
             : initials(p.name)}
         </div>
         {p.absence && (
-          <span className="absolute -right-1.5 top-[46px] rotate-[8deg] border-2 border-stamp-red bg-white px-2 py-1 font-han text-xs text-stamp-red sm:top-[54px] sm:px-3 sm:py-[5px] sm:text-sm">
-            {p.absence.kind === "suspension" ? "징계" : "부상"}
-          </span>
+          (() => {
+            const t = absenceType(p.absence);
+            const c = t.stamp === "red" ? "border-stamp-red text-stamp-red" : t.stamp === "amber" ? "border-stamp-amber text-stamp-amber" : "border-paper-ink text-paper-ink";
+            return (
+              <span className={`absolute -right-1.5 top-[46px] rotate-[8deg] border-2 bg-white px-2 py-1 font-han text-xs sm:top-[54px] sm:px-3 sm:py-[5px] sm:text-sm ${c}`}>
+                {t.label}
+              </span>
+            );
+          })()
         )}
         <div className="absolute -left-1.5 -right-1.5 bottom-3 flex -rotate-3 items-baseline justify-between gap-2 bg-cream px-3 pb-1 pt-1 sm:bottom-4 sm:px-4 sm:pb-[5px] sm:pt-1.5">
           <span className="truncate font-display text-xl leading-[1.05] group-hover:text-red sm:text-[26px]">{cardName(p)}</span>
@@ -94,13 +102,13 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
       </div>
       <div className="flex justify-between gap-1 px-1 pb-2 pt-2 font-label text-[13px] font-semibold text-[#444] sm:pt-2.5 sm:text-[15px]">
         <span>{p.position ? POSITION_ABBR[p.position] ?? p.position : "—"}{p.age != null ? ` · ${p.age}세` : ""}</span>
-        <span className="hidden sm:inline">Stagione {season}-{String(season + 1).slice(2)}</span>
+        <span className="hidden sm:inline">Stagione {season}-{String(season + 1).slice(2)} · 이번 시즌</span>
       </div>
       <div className="grid grid-cols-3 border-y-[1.5px] border-paper-ink text-center font-label">
-        {stats.map(([label, v], i) => (
-          <div key={label as string} className={`py-1.5 ${i === 1 ? "border-x border-[#cfcfcf]" : ""}`}>
+        {keys.map(([label, k], i) => (
+          <div key={label} className={`py-1.5 ${i === 1 ? "border-x border-[#cfcfcf]" : ""}`}>
             <p className="text-xs text-[#555]">{label}</p>
-            <p className="text-xl font-bold sm:text-2xl">{v == null ? "—" : num(v as number)}</p>
+            <p className="text-xl font-bold sm:text-2xl"><Scoped sa={fmt(sa, k)} all={fmt(all, k)} /></p>
           </div>
         ))}
       </div>

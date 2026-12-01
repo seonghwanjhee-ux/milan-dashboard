@@ -11,7 +11,7 @@ export default async function CreditsPage() {
     <Container className="flex flex-col gap-6 pb-[72px] pt-10">
       <h1 className="sr-only">사진 출처</h1>
       <div className="flex flex-col gap-2.5">
-        <SectionLabel title="CREDITI" sub="사이트에 쓰인 사진의 작가·라이선스·원본" />
+        <SectionLabel title="CREDITI" ko="출처" sub="사이트에 쓰인 사진의 작가·라이선스·원본" />
         <p className="max-w-3xl text-[15px] leading-relaxed text-muted">
           선수·배경 사진은 Wikimedia Commons에서 자유 라이선스(CC0, CC BY, CC BY-SA, 퍼블릭 도메인)인 것만 골라 썼어요.
           사진 파일은 편집하지 않고 화면에서 잘라 보여줘요. 각 사진의 저작권은 아래 작가에게 있어요.

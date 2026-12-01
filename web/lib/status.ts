@@ -30,12 +30,26 @@ export function yellowWarnings(statsByComp: SquadPlayer["statsByComp"]): { code:
 
 export type PlayerStatus = { tone: Tone; label: string; detail?: string };
 
+/**
+ * 결장 분류: 부상 / 컨디션 관리 / 질병 / 징계. 배지 색으로 구분한다.
+ * 수집 소스에는 kind(injury·suspension)만 있어서, 사유 문구로 컨디션 관리(피로·회복)와 질병을 가른다.
+ */
+export type AbsenceType = { key: "injury" | "fitness" | "illness" | "suspension"; label: string; tone: Tone; stamp: "red" | "amber" | "ink" };
+const FITNESS = /fatigue|fitness|recovery|rest\b|precaution|load management|tired|overload|condition/i;
+const ILLNESS = /\bill\b|illness|fever|flu|influenza|cold|corona|covid|virus|quarantine|sick|stomach/i;
+
+export function absenceType(a: { kind: string; reason: string }): AbsenceType {
+  if (a.kind === "suspension") return { key: "suspension", label: "징계", tone: "dark", stamp: "ink" };
+  if (FITNESS.test(a.reason)) return { key: "fitness", label: "컨디션 관리", tone: "warn", stamp: "amber" };
+  if (ILLNESS.test(a.reason)) return { key: "illness", label: "질병", tone: "info", stamp: "amber" };
+  return { key: "injury", label: "부상", tone: "bad", stamp: "red" };
+}
+
 export function playerStatus(p: Pick<SquadPlayer, "absence" | "statsByComp">): PlayerStatus {
   if (p.absence) {
     const until = p.absence.until_on ? `${plainDate(p.absence.until_on, false)} 복귀 예정` : "복귀일 미정";
-    return p.absence.kind === "suspension"
-      ? { tone: "bad", label: "징계", detail: until }
-      : { tone: "bad", label: "부상", detail: until };
+    const t = absenceType(p.absence);
+    return { tone: t.key === "injury" || t.key === "suspension" ? "bad" : "warn", label: t.label, detail: until };
   }
   const warns = yellowWarnings(p.statsByComp);
   if (warns.length) {

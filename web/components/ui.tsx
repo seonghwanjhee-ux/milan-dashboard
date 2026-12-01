@@ -6,30 +6,32 @@ export function Container({ children, className = "" }: { children: ReactNode; c
 }
 
 /** 기울인 응원 걸개 모양의 섹션 제목. 흰 바탕·빨간 바탕을 번갈아 쓴다 */
-export function SectionLabel({ title, sub, tone = "white", action }: {
-  title: string; sub?: string; tone?: "white" | "red"; action?: ReactNode;
+export function SectionLabel({ title, ko, sub, tone = "white", action, scope }: {
+  title: string; ko?: string; sub?: string; tone?: "white" | "red"; action?: ReactNode; scope?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
       <span className={`inline-block -skew-x-12 px-[18px] py-1.5 font-display text-2xl leading-none ${tone === "red" ? "bg-red text-white" : "bg-paper text-paper-ink"}`}>
         {title}
       </span>{" "}
-      {sub && <span className="text-[15px] text-muted">{sub}</span>}
+      {ko && <span className="font-label text-[17px] font-semibold text-ink-2">{ko}</span>}{" "}
+      {scope}
+      {sub && <span className="basis-full text-[15px] text-muted sm:basis-auto">{sub}</span>}
       {action && <span className="ml-auto">{action}</span>}
     </div>
   );
 }
 
 /** 전광판 패널 (Panchina) */
-export function Card({ title, action, children, className = "" }: {
-  title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string;
+export function Card({ title, action, children, className = "", scope }: {
+  title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; scope?: ReactNode;
 }) {
   return (
     // min-w-0: 그리드 안에서 넓은 표 때문에 카드가 화면 밖으로 늘어나지 않게 (표는 안에서 가로 스크롤)
     <section className={`min-w-0 rounded-lg border border-line bg-surface ${className}`}>
       {title && (
         <header className="flex items-center justify-between gap-3 px-5 pt-[18px]">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="flex min-w-0 flex-wrap items-center gap-2 text-lg font-bold">{title}{scope}</h2>
           {action}
         </header>
       )}

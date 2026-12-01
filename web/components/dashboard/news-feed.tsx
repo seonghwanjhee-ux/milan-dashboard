@@ -15,9 +15,9 @@ const MIN_IMPORTANCE = 3;
 
 /** 신문 도장: 공식 초록, 유력 검정, 루머 빨강 (이적 루머는 VOCI DI MERCATO) */
 function stampOf(n: NewsItem): { text: string; color: "green" | "ink" | "red"; tilt: number } {
-  if (n.credibility === "official") return { text: "UFFICIALE", color: "green", tilt: -3 };
-  if (n.credibility === "reliable") return { text: "ATTENDIBILE", color: "ink", tilt: -1.5 };
-  return { text: n.topics.includes("transfer") ? "VOCI DI MERCATO" : "INDISCREZIONE", color: "red", tilt: 2 };
+  if (n.credibility === "official") return { text: "UFFICIALE · 공식", color: "green", tilt: -3 };
+  if (n.credibility === "reliable") return { text: "ATTENDIBILE · 유력", color: "ink", tilt: -1.5 };
+  return { text: n.topics.includes("transfer") ? "VOCI DI MERCATO · 이적 루머" : "INDISCREZIONE · 루머", color: "red", tilt: 2 };
 }
 
 /** 요약 첫 줄은 제목, 나머지는 본문 */

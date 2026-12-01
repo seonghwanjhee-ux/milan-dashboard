@@ -13,7 +13,7 @@ export default function FormationPage(props: PageProps<"/formation">) {
   return (
     <Container className="flex flex-col gap-6 pb-[72px] pt-10">
       <h1 className="sr-only">내 포메이션</h1>
-      <SectionLabel title="LA MIA FORMAZIONE" tone="red" sub="내가 감독이라면? 선발 11명을 골라 링크·이미지로 공유하고, 다음 경기 팬 투표에 낼 수 있어요" />
+      <SectionLabel title="LA MIA FORMAZIONE" ko="내 포메이션" tone="red" sub="내가 감독이라면? 선발 11명을 골라 링크·이미지로 공유하고, 다음 경기 팬 투표에 낼 수 있어요" />
       <Suspense fallback={<p className="py-16 text-center font-label text-lg text-muted">불러오는 중…</p>}>
         <Builder searchParams={props.searchParams} />
       </Suspense>

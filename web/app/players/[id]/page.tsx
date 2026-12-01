@@ -6,7 +6,7 @@ import { getFx, getPlayer, getSeason, getSquadIds, sumStats, type Fx, type Playe
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { age, euro, krwEok, num, plainDate, weeklyGbp } from "@/lib/format";
 import { COMPETITION, injuryKo, POSITION, POSITION_ABBR, POSITION_GROUP } from "@/lib/labels";
-import { yellowWarnings } from "@/lib/status";
+import { absenceType, yellowWarnings } from "@/lib/status";
 import { CompSplitBar } from "@/components/charts/comp-split-bar";
 import { MarketValueChart } from "@/components/charts/market-value-chart";
 import { MatchLog } from "@/components/charts/match-log";
@@ -83,7 +83,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
           <div className="flex items-center gap-4">
             <span className="rounded-sm bg-cream px-1 py-1">
               {current ? (
-                <Stamp color="red" tilt={6}>{current.kind === "suspension" ? "징계" : "부상"} · {current.until_on ? `${plainDate(current.until_on, false)} 복귀 예정` : "복귀일 미정"}</Stamp>
+                <Stamp color={absenceType(current).stamp} tilt={6}>{absenceType(current).label} · {current.until_on ? `${plainDate(current.until_on, false)} 복귀 예정` : "복귀일 미정"}</Stamp>
               ) : <Stamp color="green" tilt={-3}>출전 가능</Stamp>}
             </span>
             <MilanCrest size={44} backing />

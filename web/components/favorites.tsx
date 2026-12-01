@@ -1,5 +1,6 @@
 "use client";
 
+import { Scoped } from "@/components/scope-chip";
 import Image from "next/image";
 import Link from "next/link";
 import { usePref } from "@/lib/prefs";
@@ -28,7 +29,7 @@ export function FavoriteButton({ id, name, className = "" }: { id: number; name:
 
 export type FavPlayer = {
   id: number; name: string; shirt: number | null; photoUrl: string | null; pos: string;
-  goals: number; assists: number; minutes: number; status: string; statusTone: "good" | "warn" | "bad";
+  goals: number; assists: number; minutes: number; sa: { goals: number; assists: number; minutes: number }; status: string; statusTone: "good" | "warn" | "bad";
 };
 
 /** 홈 맨 위: 즐겨찾기한 선수만 모아 보기. 아무도 없으면 안 보임 */
@@ -39,7 +40,7 @@ export function FavoritesStrip({ players }: { players: FavPlayer[] }) {
   const tone = { good: "text-good", warn: "text-warn", bad: "text-red-ink" };
   return (
     <section className="flex flex-col gap-[18px]">
-      <SectionLabel title="I MIEI PREFERITI" sub="내가 별표한 선수 · 이 브라우저에만 저장" />
+      <SectionLabel title="I MIEI PREFERITI" ko="즐겨찾기" sub="내가 별표한 선수 · 이 브라우저에만 저장" />
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
         {mine.map((p) => (
           <li key={p.id} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3">
@@ -52,7 +53,7 @@ export function FavoritesStrip({ players }: { players: FavPlayer[] }) {
               <Link href={`/players/${p.id}`} className="block truncate font-bold hover:text-red-ink">
                 <span className="tabular mr-1 text-xs text-muted">{p.shirt ?? "-"}</span>{p.name}
               </Link>
-              <p className="tabular text-xs text-muted">{p.pos} · {p.goals}골 {p.assists}도움 · {p.minutes}′</p>
+              <p className="tabular text-xs text-muted">{p.pos} · <Scoped sa={`${p.sa.goals}골 ${p.sa.assists}도움 · ${p.sa.minutes}′`} all={`${p.goals}골 ${p.assists}도움 · ${p.minutes}′`} /></p>
               <p className={`text-xs font-semibold ${tone[p.statusTone]}`}>{p.status}</p>
             </div>
             <button type="button" onClick={() => toggle(p.id)} aria-label={`${p.name} 즐겨찾기 해제`} className="self-start text-lg leading-none text-[#f2c200] hover:opacity-70">★</button>

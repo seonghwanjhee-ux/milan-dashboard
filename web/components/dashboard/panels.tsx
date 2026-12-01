@@ -1,3 +1,4 @@
+import { absenceType } from "@/lib/status";
 import Link from "next/link";
 import type { Absence, SquadPlayer } from "@/lib/data";
 import { euro, plainDate } from "@/lib/format";
@@ -46,7 +47,7 @@ function AbsenceRows({ rows }: { rows: AbsenceRow[] }) {
             </p>
           </div>
           <div className="text-right">
-            <Badge tone={a.kind === "suspension" ? "warn" : "bad"}>{a.kind === "suspension" ? "징계" : "부상"}</Badge>
+            {(() => { const t = absenceType(a); return <Badge tone={t.tone}>{t.label}</Badge>; })()}
             <p className="tabular mt-1 text-xs text-muted">{a.until_on ? `${plainDate(a.until_on, false)} 복귀 예상` : "복귀일 미정"}</p>
             {a.source === "news" && (
               <p className="text-[11px] text-faint">

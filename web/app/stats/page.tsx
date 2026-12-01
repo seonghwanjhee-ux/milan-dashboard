@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getLeaguePace, getMatches, getMatchOverview, getScorers, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SquadPlayer, type Team } from "@/lib/data";
+import { getLeaguePace, getMatches, getMatchOverview, getScorers, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SeasonStats, type SquadPlayer, type Team } from "@/lib/data";
 import { num, plainDate } from "@/lib/format";
 import { TeamCrest } from "@/components/brand";
 import { PaceChart } from "@/components/charts/pace-chart";
+import { ScopeToggle } from "@/components/scope";
+import { ScopeChip } from "@/components/scope-chip";
 import { XgPanel } from "@/components/home/tabellone";
 import { Card, Container, Empty, SectionLabel } from "@/components/ui";
 
@@ -35,21 +37,31 @@ export default async function StatsPage() {
     { name: "실점", color: "#e8e8e8", points: milanPace.map((r) => ({ x: r.matchday, y: r.ga })) },
   ];
 
-  // 팀 안 순위 (전 대회 합계, Transfermarkt)
-  const played = matches.filter((m) => m.result != null).length;
-  const withTotals = squad.filter((p) => p.total && p.total.minutes > 0);
-  const per90 = withTotals.filter((p) => p.total!.minutes >= MIN_MINUTES)
-    .map((p) => ({ p, v: ((p.total!.goals + p.total!.assists) / p.total!.minutes) * 90 })).sort((a, b) => b.v - a.v).slice(0, 8);
-  const minutes = [...withTotals].sort((a, b) => b.total!.minutes - a.total!.minutes).slice(0, 8);
-  const cards = withTotals.filter((p) => p.total!.yellow_cards + p.total!.red_cards + p.total!.second_yellow_cards > 0)
-    .sort((a, b) => (b.total!.red_cards + b.total!.second_yellow_cards) - (a.total!.red_cards + a.total!.second_yellow_cards) || b.total!.yellow_cards - a.total!.yellow_cards).slice(0, 8);
+  // 팀 안 순위: 세리에A만 / 전 대회 두 벌을 만들어 두고 토글로 하나만 보인다
+  const finished = matches.filter((m) => m.result != null);
+  const squadRanks = (pick: (p: SquadPlayer) => SeasonStats | null | undefined, played: number) => {
+    const withStats = squad.map((p) => ({ p, s: pick(p) })).filter((x): x is { p: SquadPlayer; s: SeasonStats } => !!x.s && x.s.minutes > 0);
+    const reds = (s: SeasonStats) => s.red_cards + s.second_yellow_cards;
+    return {
+      played,
+      per90: withStats.filter((x) => x.s.minutes >= MIN_MINUTES)
+        .map((x) => ({ ...x, v: ((x.s.goals + x.s.assists) / x.s.minutes) * 90 })).sort((a, b) => b.v - a.v).slice(0, 8),
+      minutes: [...withStats].sort((a, b) => b.s.minutes - a.s.minutes).slice(0, 8),
+      cards: withStats.filter((x) => x.s.yellow_cards + reds(x.s) > 0)
+        .sort((a, b) => reds(b.s) - reds(a.s) || b.s.yellow_cards - a.s.yellow_cards).slice(0, 8),
+    };
+  };
+  const byScope = {
+    SA: squadRanks((p) => p.statsByComp.SA, finished.filter((m) => m.competition_code === "SA").length),
+    ALL: squadRanks((p) => p.total, finished.length),
+  };
 
   return (
     <Container className="flex flex-col gap-10 pb-[72px] pt-10">
       <h1 className="sr-only">통계</h1>
 
       <section className="flex flex-col gap-[18px]">
-        <SectionLabel title="CLASSIFICHE" tone="red" sub={`세리에A 개인 순위${scorers.snapshotDate ? ` · ${plainDate(scorers.snapshotDate, false)} 기준` : ""}`} />
+        <SectionLabel title="CLASSIFICHE" ko="개인 순위" tone="red" scope={<ScopeChip fixed="SA" />} sub={scorers.snapshotDate ? `${plainDate(scorers.snapshotDate, false)} 기준` : undefined} />
         {rows.length === 0 ? <Empty title="순위 데이터가 아직 없어요" /> : (
           <div className="grid gap-4 lg:grid-cols-3">
             <RankList title="득점" rows={by("goals")} value={(r) => r.goals} sub={(r) => (r.penalties ? `PK ${r.penalties}` : "")} teams={teams} />
@@ -61,7 +73,7 @@ export default async function StatsPage() {
       </section>
 
       <section className="flex flex-col gap-[18px]">
-        <SectionLabel title="ANDAMENTO" sub="세리에A 라운드별 누적 · 연기된 경기는 원래 라운드에 넣어 계산" />
+        <SectionLabel title="ANDAMENTO" ko="시즌 흐름" scope={<ScopeChip fixed="SA" />} sub="라운드별 누적 · 연기된 경기는 원래 라운드에 넣어 계산" />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card title="승점 페이스">{milanPace.length ? <PaceChart series={series} unit="점" /> : <Empty title="경기 결과가 아직 없어요" />}</Card>
           <Card title="밀란 득점·실점 페이스">{milanPace.length ? <PaceChart series={goals} unit="골" /> : <Empty title="경기 결과가 아직 없어요" />}</Card>
@@ -70,13 +82,20 @@ export default async function StatsPage() {
       </section>
 
       <section className="flex flex-col gap-[18px]">
-        <SectionLabel title="LA SQUADRA" tone="red" sub={`밀란 안 순위 · 전 대회 합계 · ${played}경기 기준`}
+        <SectionLabel title="LA SQUADRA" ko="밀란 안 순위" tone="red" scope={<ScopeToggle />}
+          sub={`세리에A ${byScope.SA.played}경기 · 전 대회 ${byScope.ALL.played}경기 기준`}
           action={<Link href="/players" className="font-label text-[15px] font-semibold text-muted hover:text-ink">전체 기록 →</Link>} />
-        <div className="grid gap-4 lg:grid-cols-3">
-          <SquadList title="90분당 공격포인트" note={`${MIN_MINUTES}분 이상 뛴 선수`} items={per90.map(({ p, v }) => ({ p, value: v.toFixed(2), sub: `${p.total!.goals}골 ${p.total!.assists}도움 · ${num(p.total!.minutes)}′` }))} />
-          <SquadList title="출전시간" note={`팀 전체 ${num(played * 90)}분 중`} items={minutes.map((p) => ({ p, value: `${num(p.total!.minutes)}′`, sub: `${Math.round((p.total!.minutes / Math.max(1, played * 90)) * 100)}% · ${p.total!.appearances}경기` }))} />
-          <SquadList title="카드" note="퇴장 많은 순 → 경고 많은 순" items={cards.map((p) => ({ p, value: <CardCount yellow={p.total!.yellow_cards} red={p.total!.red_cards + p.total!.second_yellow_cards} />, sub: "" }))} />
-        </div>
+        {(["SA", "ALL"] as const).map((scope) => {
+          const r = byScope[scope];
+          const chip = <ScopeChip fixed={scope} />;
+          return (
+            <div key={scope} className={`grid gap-4 lg:grid-cols-3 ${scope === "SA" ? "scope-sa" : "scope-all"}`}>
+              <SquadList title="90분당 공격포인트" scope={chip} note={`${MIN_MINUTES}분 이상 뛴 선수`} items={r.per90.map(({ p, s, v }) => ({ p, value: v.toFixed(2), sub: `${s.goals}골 ${s.assists}도움 · ${num(s.minutes)}′` }))} />
+              <SquadList title="출전시간" scope={chip} note={`팀 전체 ${num(r.played * 90)}분 중`} items={r.minutes.map(({ p, s }) => ({ p, value: `${num(s.minutes)}′`, sub: `${Math.round((s.minutes / Math.max(1, r.played * 90)) * 100)}% · ${s.appearances}경기` }))} />
+              <SquadList title="카드" scope={chip} note="퇴장 많은 순 → 경고 많은 순" items={r.cards.map(({ p, s }) => ({ p, value: <CardCount yellow={s.yellow_cards} red={s.red_cards + s.second_yellow_cards} />, sub: "" }))} />
+            </div>
+          );
+        })}
       </section>
     </Container>
   );
@@ -123,9 +142,9 @@ function CardCount({ yellow, red }: { yellow: number; red: number }) {
   );
 }
 
-function SquadList({ title, note, items }: { title: string; note: string; items: { p: SquadPlayer; value: React.ReactNode; sub: string }[] }) {
+function SquadList({ title, note, items, scope }: { title: string; note: string; items: { p: SquadPlayer; value: React.ReactNode; sub: string }[]; scope?: React.ReactNode }) {
   return (
-    <Card title={title} action={<span className="text-xs text-muted">{note}</span>}>
+    <Card title={title} scope={scope} action={<span className="text-xs text-muted">{note}</span>}>
       {items.length === 0 ? <Empty title="해당 선수가 없어요" /> : (
         <ol>
           {items.map(({ p, value, sub }, i) => (

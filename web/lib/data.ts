@@ -174,7 +174,29 @@ export type MatchOverview = {
   daysToNext: number | null;
   /** 세리에A 끝난 경기 xG (최근 8경기, Understat 복구 전에는 빈 배열) */
   xgSeries: { label: string; opponent: string; xgFor: number; xgAgainst: number }[];
+  /** 경기 주기: 홈 구성·히어로 문구를 이걸로 바꾼다 */
+  phase: MatchPhase;
 };
+
+/**
+ * - today : 오늘(KST) 경기가 있음
+ * - post  : 지난 경기 킥오프 뒤 26시간 안 (경기 끝나고 약 24시간)
+ * - pre   : 다음 경기 킥오프 48시간 전부터
+ * - mercato: 이적시장 기간 (1/2~2/2, 7/1~9/1) — 경기 앞뒤가 아닐 때만
+ * - normal: 그 밖
+ */
+export type MatchPhase = { kind: "today" | "post" | "pre" | "mercato" | "normal"; hoursToKickoff: number | null };
+
+function matchPhase(now: number, next: Match | null, last: Match | undefined): MatchPhase {
+  const hoursToKickoff = next ? (new Date(next.kickoff_at).getTime() - now) / 3600_000 : null;
+  if (next && kstDay(new Date(next.kickoff_at).getTime()) === kstDay(now)) return { kind: "today", hoursToKickoff };
+  if (last && now - new Date(last.kickoff_at).getTime() <= 26 * 3600_000) return { kind: "post", hoursToKickoff };
+  if (hoursToKickoff != null && hoursToKickoff <= 48) return { kind: "pre", hoursToKickoff };
+  const d = new Date(now + 9 * 3600_000);
+  const md = (d.getUTCMonth() + 1) * 100 + d.getUTCDate();
+  if ((md >= 102 && md <= 202) || (md >= 701 && md <= 901)) return { kind: "mercato", hoursToKickoff };
+  return { kind: "normal", hoursToKickoff };
+}
 
 function ageOn(birth: string | null, now: Date): number | null {
   if (!birth) return null;
@@ -209,6 +231,7 @@ export async function getMatchOverview(season: number): Promise<MatchOverview> {
       label: m.matchday ? `G${m.matchday}` : "", opponent: m.opponent_name,
       xgFor: Number(m.xg_for), xgAgainst: Number(m.xg_against),
     })),
+    phase: matchPhase(Date.now(), next, finished.at(-1)),
   };
 }
 

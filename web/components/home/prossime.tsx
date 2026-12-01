@@ -22,7 +22,7 @@ export function Prossime({ upcoming, teams, h2h, standings, pace, today, odds }:
   if (upcoming.length === 0) return null;
   return (
     <section id="prossime" className="flex flex-col gap-[18px]">
-      <SectionLabel title="PROSSIME PARTITE" sub={`다가오는 ${upcoming.length}경기`} />
+      <SectionLabel title="PROSSIME PARTITE" ko="다음 경기" sub={`다가오는 ${upcoming.length}경기`} />
       <ul className="grid gap-3 md:grid-cols-2">
         {upcoming.map((m, i) => {
           const opp = m.opponent_fd_id ? teams[m.opponent_fd_id] : null;

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Anton, Barlow_Condensed, Black_Han_Sans, IBM_Plex_Sans_KR } from "next/font/google";
 import { Footer, Header } from "@/components/layout";
+import { ScopeSync } from "@/components/scope";
 import { SITE } from "@/lib/site";
 import "./globals.css";
 
@@ -17,8 +18,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="ko" className={`${anton.variable} ${blackHan.variable} ${barlow.variable} ${plexKr.variable} h-full antialiased`}>
+    <html lang="ko" suppressHydrationWarning className={`${anton.variable} ${blackHan.variable} ${barlow.variable} ${plexKr.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans">
+        {/* 저장된 기록 범위(세리에A/전 대회)를 그리기 전에 적용해 숫자가 깜빡이지 않게 */}
+        <script dangerouslySetInnerHTML={{ __html: `try{var s=JSON.parse(localStorage.getItem("milanhub:scope"));if(s)document.documentElement.dataset.scope=s}catch(e){}` }} />
+        <ScopeSync />
         <div aria-hidden className="stripe-band" />
         <Header />
         <main className="w-full flex-1">{children}</main>

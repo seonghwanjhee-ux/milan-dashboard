@@ -102,3 +102,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .coro { animation: none; }
 }
+
+/* 기록 범위 토글 (components/scope.tsx). 기본은 전 대회. 두 값을 다 그려 두고 하나만 보인다 */
+:root[data-scope="SA"] .scope-all { display: none !important; }
+:root:not([data-scope="SA"]) .scope-sa { display: none !important; }

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { usePref } from "@/lib/prefs";
 
-export type HomeSection = { id: string; label: string; node: ReactNode };
+export type HomeSection = { id: string; label: string; node: ReactNode; pinned?: boolean };
 type Layout = { order: string[]; hidden: string[] };
 const DEFAULT: Layout = { order: [], hidden: [] };
 
@@ -16,7 +16,10 @@ export function HomeSections({ sections }: { sections: HomeSection[] }) {
   const [open, setOpen] = useState(false);
   const ids = sections.map((s) => s.id);
   // 저장된 순서에 없는 새 섹션은 원래 자리 순서대로 뒤에 붙인다
-  const order = [...layout.order.filter((id) => ids.includes(id)), ...ids.filter((id) => !layout.order.includes(id))];
+  // 경기 주기로 맨 위에 올리는 섹션(pinned, 예: 경기 끝나고 24시간 동안 '경기 결과')은 저장된 순서보다 앞
+  const pinned = sections.filter((s) => s.pinned).map((s) => s.id);
+  const saved = [...layout.order.filter((id) => ids.includes(id)), ...ids.filter((id) => !layout.order.includes(id))];
+  const order = [...pinned, ...saved.filter((id) => !pinned.includes(id))];
   const byId = Object.fromEntries(sections.map((s) => [s.id, s]));
 
   function move(id: string, dir: -1 | 1) {
@@ -32,9 +35,10 @@ export function HomeSections({ sections }: { sections: HomeSection[] }) {
 
   return (
     <>
-      <div className="-mb-8 flex justify-end">
-        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-          className="rounded border border-line-2 px-3 py-1.5 font-label text-[15px] font-semibold text-muted hover:text-ink">
+      <div className="-mb-8 flex items-center justify-end gap-2.5">
+        <span id="layout-hint" className="text-xs text-faint">홈 섹션 순서·표시를 바꿔요 (이 브라우저에만 저장)</span>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-describedby="layout-hint"
+          className="min-h-9 shrink-0 rounded border border-line-2 px-3 py-1.5 font-label text-[15px] font-semibold text-muted hover:text-ink">
           ⚙ 화면 구성
         </button>
       </div>

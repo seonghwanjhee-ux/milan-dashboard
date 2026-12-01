@@ -24,7 +24,7 @@ export function Formazione({ lineup, match }: { lineup: Lineup; match: Match }) 
 
   return (
     <section id="formazione" className="flex flex-col gap-[18px]">
-      <SectionLabel title={predicted ? "FORMAZIONE PROBABILE" : "ULTIMA FORMAZIONE"} tone="red"
+      <SectionLabel title={predicted ? "FORMAZIONE PROBABILE" : "ULTIMA FORMAZIONE"} ko={predicted ? "예상 라인업" : "지난 경기 선발"} tone="red"
         sub={predicted ? "다음 경기 예상 선발 · 기사 기반" : "지난 경기 실제 선발"} />
       <div className="flex flex-wrap items-start gap-6 rounded-lg border border-line bg-surface p-5 sm:p-6">
         <Pitch lineup={lineup} className="flex-[1_1_300px]" />
