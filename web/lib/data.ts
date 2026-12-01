@@ -60,9 +60,11 @@ export type Absence = {
 export type SeasonStats = {
   appearances: number; minutes: number; goals: number; assists: number;
   yellow_cards: number; second_yellow_cards: number; red_cards: number;
+  /** 교체로 들어간 경기 수 (선발/교체 비율용) */
+  subs_on: number;
 };
 
-const STAT_KEYS: (keyof SeasonStats)[] = ["appearances", "minutes", "goals", "assists", "yellow_cards", "second_yellow_cards", "red_cards"];
+const STAT_KEYS: (keyof SeasonStats)[] = ["appearances", "minutes", "goals", "assists", "yellow_cards", "second_yellow_cards", "red_cards", "subs_on"];
 
 export function sumStats(list: SeasonStats[]): SeasonStats | null {
   if (list.length === 0) return null;
@@ -276,7 +278,7 @@ export async function getSquad(season: number): Promise<SquadPlayer[]> {
   cacheLife("minutes");
   const rows = must(await supabase.from("players")
     .select(`id,name,name_ko,position,position_group,shirt_number,birth_date,nationality,contract_until,
-      player_season_stats(competition_code,appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards),
+      player_season_stats(competition_code,appearances,minutes,goals,assists,yellow_cards,second_yellow_cards,red_cards,subs_on),
       player_season_xg(xg,xa),
       absences(kind,reason,until_on),
       market_values(value_eur),
@@ -334,7 +336,7 @@ export type PlayerDetail = {
   position_group: SquadPlayer["position_group"]; shirt_number: number | null; birth_date: string | null;
   nationality: string | null; height_cm: number | null; foot: string | null; joined_on: string | null;
   contract_until: string | null; in_squad: boolean;
-  player_season_stats: (SeasonStats & { season: number; competition_code: string; subs_on: number; subs_off: number })[];
+  player_season_stats: (SeasonStats & { season: number; competition_code: string; subs_off: number })[];
   player_season_xg: { season: number; competition_code: string; xg: number | null; xa: number | null; npxg: number | null; shots: number | null; key_passes: number | null }[];
   market_values: { valued_on: string; value_eur: number; club_name: string | null }[];
   absences: Absence[];
@@ -633,4 +635,28 @@ export async function getFx(): Promise<Fx> {
   const rows = must(await supabase.from("fx_rates").select("currency,rate,rate_date"), "환율") as { currency: string; rate: number; rate_date: string }[];
   const r = (c: string) => { const x = rows.find((y) => y.currency === c); return x ? Number(x.rate) : null; };
   return { GBP: r("GBP"), KRW: r("KRW"), date: rows[0]?.rate_date ?? null };
+}
+
+/** 시즌 전체 경기 사건 (지표 계산용: 15분 단위 득실, 선제골, 출전 중 득실) */
+export type SeasonEvent = Pick<MatchEvent, "minute" | "stoppage" | "kind" | "side" | "player_id"> & { match_id: number };
+
+export async function getSeasonEvents(season: number): Promise<SeasonEvent[]> {
+  "use cache";
+  cacheLife("minutes");
+  return must(await supabase.from("match_events").select("match_id,minute,stoppage,kind,side,player_id,matches!inner(season)")
+    .eq("matches.season", season).order("match_id").order("seq"), "시즌 경기 사건") as unknown as SeasonEvent[];
+}
+
+/** 시즌 전체 선수별 경기 기록 (출전 시 팀 성적·온오프 득실·최근 출전시간) */
+export type SeasonPlayerMatch = {
+  player_id: number; match_id: number; participation: string | null; started: boolean | null;
+  minutes: number | null; sub_on_minute: number | null; sub_off_minute: number | null;
+};
+
+export async function getSeasonPlayerMatches(season: number): Promise<SeasonPlayerMatch[]> {
+  "use cache";
+  cacheLife("minutes");
+  return must(await supabase.from("player_match_stats")
+    .select("player_id,match_id,participation,started,minutes,sub_on_minute,sub_off_minute,matches!inner(season)")
+    .eq("matches.season", season), "시즌 선수 경기 기록") as unknown as SeasonPlayerMatch[];
 }

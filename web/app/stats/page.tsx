@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getLeaguePace, getMatches, getMatchOverview, getScorers, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SeasonStats, type SquadPlayer, type Team } from "@/lib/data";
+import { getLeaguePace, getLineups, getMatches, getMatchOverview, getScorers, getSeasonEvents, getSeasonPlayerMatches, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SeasonStats, type SquadPlayer, type Team } from "@/lib/data";
 import { num, plainDate } from "@/lib/format";
 import { TeamCrest } from "@/components/brand";
 import { PaceChart } from "@/components/charts/pace-chart";
 import { ScopeToggle } from "@/components/scope";
 import { ScopeChip } from "@/components/scope-chip";
 import { XgPanel } from "@/components/home/tabellone";
+import { TeamMetrics } from "@/components/metrics/team";
+import { AgeMinutesScatter, PlayerImpactTable, SalaryValue } from "@/components/metrics/player";
 import { Card, Container, Empty, SectionLabel } from "@/components/ui";
 
 export const metadata: Metadata = { title: "통계" };
@@ -15,8 +17,9 @@ const MIN_MINUTES = 270; // 90분당 지표는 3경기 분량 이상 뛴 선수�
 
 export default async function StatsPage() {
   const season = await getSeason();
-  const [scorers, standings, pace, teams, squad, matches, overview] = await Promise.all([
+  const [scorers, standings, pace, teams, squad, matches, overview, events, pms, lineups, lastPace] = await Promise.all([
     getScorers(season), getStandings(season), getLeaguePace(season), getTeams(), getSquad(season), getMatches(season), getMatchOverview(season),
+    getSeasonEvents(season), getSeasonPlayerMatches(season), getLineups(season), getLeaguePace(season - 1),
   ]);
 
   // 리그 득점·도움·공격포인트 순위 (football-data 상위 50명 기준)
@@ -82,6 +85,12 @@ export default async function StatsPage() {
       </section>
 
       <section className="flex flex-col gap-[18px]">
+        <SectionLabel title="IN NUMERI" ko="팀 지표" tone="red" scope={<ScopeToggle />} sub="결과·득점 시간·라인업으로 계산" />
+        <TeamMetrics matches={matches} events={events} lineups={lineups} table={standings.table}
+          pace={pace[MILAN_FD_ID] ?? []} lastPace={lastPace[MILAN_FD_ID] ?? []} />
+      </section>
+
+      <section className="flex flex-col gap-[18px]">
         <SectionLabel title="LA SQUADRA" ko="밀란 안 순위" tone="red" scope={<ScopeToggle />}
           sub={`세리에A ${byScope.SA.played}경기 · 전 대회 ${byScope.ALL.played}경기 기준`}
           action={<Link href="/players" className="font-label text-[15px] font-semibold text-muted hover:text-ink">전체 기록 →</Link>} />
@@ -96,6 +105,16 @@ export default async function StatsPage() {
             </div>
           );
         })}
+      </section>
+
+      <section className="flex flex-col gap-[18px]">
+        <SectionLabel title="GIOCATORI" ko="선수 지표" scope={<ScopeToggle />} sub="출전 시 팀 성적 · 나이와 출전시간 · 연봉 대비" />
+        <PlayerImpactTable squad={squad} matches={matches} pms={pms} events={events} />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <AgeMinutesScatter squad={squad} />
+          <SalaryValue squad={squad} />
+        </div>
+        <p className="text-xs text-muted">90분당 슈팅·유효 슈팅 비율·골 전환율은 선수별 슈팅 데이터가 없어 계산하지 못해요.</p>
       </section>
     </Container>
   );

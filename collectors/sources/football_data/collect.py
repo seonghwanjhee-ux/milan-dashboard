@@ -62,6 +62,13 @@ def run_football_data(api_key: str, db: Db, season: int, job_name: str, alert_we
         db.upsert("league_results", results, on_conflict="fd_match_id")
         run.details["league_results"] = len(results)
 
+        # 지난 시즌 리그 결과 (같은 라운드 승점 페이스 비교용). 끝난 시즌이라 없을 때 한 번만 받는다
+        if not db.select("league_results", {"select": "fd_match_id", "season": f"eq.{season - 1}", "limit": "1"}):
+            prev = parse.parse_league_results(
+                http.get(f"{API}/competitions/{LEAGUE_CODE}/matches?season={season - 1}", headers).json(), LEAGUE_CODE)
+            db.upsert("league_results", prev, on_conflict="fd_match_id")
+            run.details["league_results_prev"] = len(prev)
+
         # 다음 경기 상대 전적 (football-data에 있는 다음 2경기)
         upcoming = db.select("matches", {"select": "id,fd_match_id", "result": "is.null", "fd_match_id": "not.is.null",
                                          "order": "kickoff_at", "limit": str(H2H_NEXT_MATCHES)})
