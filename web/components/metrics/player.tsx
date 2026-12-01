@@ -23,8 +23,7 @@ function CoverageNote({ matches, pms }: { matches: Match[]; pms: SeasonPlayerMat
   const last = covered.at(-1);
   return (
     <p className="text-xs text-muted">
-      선수별 경기 기록(출전·교체 시간)은 {last ? `${last.kickoff_at.slice(5, 10).replace("-", "/")} ${last.opponent_name}전` : "—"}까지 {covered.length}/{all}경기에 있어요
-      (Transfermarkt 자동 수집 차단). 그 뒤 경기는 이 지표에서 빠져요.
+      경기별 출전 기록: {last ? `${last.kickoff_at.slice(5, 10).replace("-", "/")} ${last.opponent_name}전` : "—"}까지 ({covered.length}/{all}경기, Transfermarkt 차단)
     </p>
   );
 }
@@ -152,14 +151,14 @@ export function SalaryValue({ squad }: { squad: SquadPlayer[] }) {
           </div>
         );
       }} />
-      <p className="mt-3 text-xs text-muted">연봉은 Calcio e Finanza 보도 기준 <b>추정치</b>(세후, 보너스 제외)예요. {MIN_MINUTES}분 이상 뛴 선수만.</p>
+      <p className="mt-3 text-xs text-muted">연봉: Calcio e Finanza <b>추정치</b> (세후, 보너스 제외) · {MIN_MINUTES}분 이상</p>
     </Card>
   );
 }
 
 /** 선수 상세 페이지용: 선발/교체, 최근 5경기 출전시간, 출전 시 팀 성적, 온/오프 */
-export function PlayerMetricsCard({ player, matches, pms, events, countdown }: {
-  player: Pick<SquadPlayer, "id" | "name" | "name_ko" | "statsByComp" | "total">; matches: Match[]; pms: SeasonPlayerMatch[]; events: SeasonEvent[]; countdown: string[];
+export function PlayerMetricsCard({ player, matches, pms, events }: {
+  player: Pick<SquadPlayer, "id" | "name" | "name_ko" | "statsByComp" | "total">; matches: Match[]; pms: SeasonPlayerMatch[]; events: SeasonEvent[];
 }) {
   const recent = recentMinutes(player.id, matches, pms);
   return (
@@ -193,7 +192,7 @@ export function PlayerMetricsCard({ player, matches, pms, events, countdown }: {
             <div className={i.small ? "opacity-60" : ""}>
               <p className="text-xs text-muted">90분당 팀 득실차</p>
               <p className="mt-1 font-display text-2xl">{signed(i.onPer90)} <span className="font-sans text-sm text-muted">뛸 때</span></p>
-              <p className="text-xs text-muted">안 뛸 때 {signed(i.offPer90)} · 뛸 때 {i.on.gf}득 {i.on.ga}실{i.small ? ` · ${MIN_MINUTES}분 미만이라 참고만` : ""}</p>
+              <p className="text-xs text-muted">안 뛸 때 {signed(i.offPer90)} · 뛸 때 {i.on.gf}득 {i.on.ga}실{i.small ? ` · ${MIN_MINUTES}분 미만` : ""}</p>
             </div>
           </div>
         );
@@ -212,12 +211,6 @@ export function PlayerMetricsCard({ player, matches, pms, events, countdown }: {
           ))}
         </div>
       </div>
-      {countdown.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {countdown.map((c) => <li key={c} className="rounded-full bg-red-soft px-3 py-1 text-xs font-semibold text-red-ink">🎯 {c}</li>)}
-        </ul>
-      )}
-      <p className="mt-3 text-xs text-muted">90분당 슈팅·유효 슈팅 비율·골 전환율은 선수별 슈팅 데이터가 없어 계산하지 못해요.</p>
     </Card>
   );
 }

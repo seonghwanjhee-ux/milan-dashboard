@@ -19,7 +19,7 @@ export function AbsenceList({ out, back, opponent }: { out: AbsenceRow[]; back: 
         <Empty title="현재 결장자가 없습니다" />
       ) : (
         <div className="flex flex-col gap-4">
-          {out.length > 0 ? <AbsenceRows rows={out} /> : <p className="text-sm text-muted">다음 경기에 빠지는 선수는 없어요.</p>}
+          {out.length > 0 ? <AbsenceRows rows={out} /> : <p className="text-sm text-muted">다음 경기 결장자 없음</p>}
           {back.length > 0 && (
             <div>
               <p className="mb-2 text-xs font-semibold text-muted">다음 경기 전 복귀 예상 · {back.length}명</p>

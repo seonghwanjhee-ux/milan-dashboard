@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   getBackground, getCupStandings, getCurrentAbsences, getH2H, getLeaguePace, getLineups, getMatchDetail, getMatches, getMatchOverview, getNews,
-  getOdds, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquad, getStandings, getTeams, getTodayKst,
+  getOdds, getSeason, getSquad, getStandings, getTeams, getTodayKst,
 } from "@/lib/data";
 import { POSITION_ABBR } from "@/lib/labels";
 import { playerStatus, splitAbsences } from "@/lib/status";
@@ -12,8 +12,6 @@ import { Formazione } from "@/components/home/formazione";
 import { Coro, Hero } from "@/components/home/hero";
 import { HomeSections } from "@/components/home/home-sections";
 import { Prossime } from "@/components/home/prossime";
-import { Numeri } from "@/components/home/numeri";
-import { insights } from "@/lib/metrics";
 import { Risultato } from "@/components/home/risultato";
 import { SquadAlbum } from "@/components/home/rosa";
 import { ScopeToggle } from "@/components/scope";
@@ -24,10 +22,9 @@ const more = "font-label text-[15px] font-semibold text-muted hover:text-ink";
 
 export default async function HomePage() {
   const season = await getSeason();
-  const [overview, standings, squad, absences, news, lineups, teams, heroBg, matches, h2h, pace, el, today, odds, events, pms] = await Promise.all([
+  const [overview, standings, squad, absences, news, lineups, teams, heroBg, matches, h2h, pace, el, today, odds] = await Promise.all([
     getMatchOverview(season), getStandings(season), getSquad(season), getCurrentAbsences(), getNews(30), getLineups(season),
     getTeams(), getBackground("hero"), getMatches(season), getH2H(), getLeaguePace(season), getCupStandings(season, "EL"), getTodayKst(), getOdds(),
-    getSeasonEvents(season), getSeasonPlayerMatches(season),
   ]);
   const upcoming = matches.filter((m) => m.result == null && m.status !== "POSTPONED").slice(0, 4);
   // 다음 경기에 못 뛰는 결장자 (히어로 숫자와 부상·결장 목록이 같은 기준)
@@ -58,7 +55,6 @@ export default async function HomePage() {
 
   const sections = [
     reviewDetail && last && { id: "risultato", label: "경기 결과 (경기 후 24시간)", pinned: true, node: <Risultato match={last} stats={reviewDetail.stats} teams={teams} /> },
-    { id: "numeri", label: "오늘의 기록·카운트다운", node: <Numeri insights={insights(matches, events, pms, squad, lineups)} squad={squad} today={today} /> },
     formazione && { id: "formazione", label: "예상·지난 라인업", node: <Formazione lineup={formazione.lineup} match={formazione.match} /> },
     { id: "prossime", label: "다가오는 경기", node: <Prossime upcoming={upcoming} teams={teams} h2h={h2h} standings={standings} pace={pace} today={today} odds={odds} /> },
     { id: "tabellone", label: "전광판·순위", node: <Tabellone standings={standings} overview={overview} teams={teams} el={el} /> },
@@ -68,7 +64,7 @@ export default async function HomePage() {
           <SectionLabel title="LA ROSA" ko="스쿼드" tone="red" scope={<ScopeToggle />} sub={`1군 ${squad.length}명 · 포지션별 스티커 앨범 · ☆로 즐겨찾기`}
             action={<Link href="/players" className={more}>기록 표로 보기 →</Link>} />
           <SquadAlbum squad={squad} season={season} />
-          <p className="text-[13px] text-faint">숫자는 위 토글에 따라 이번 시즌 세리에A 또는 전 대회 기록이에요. 카드 왼쪽 위 번호는 앨범 번호처럼 매긴 순서예요.</p>
+          
         </section>
       ),
     },
@@ -96,11 +92,11 @@ export default async function HomePage() {
   //  경기 끝나고 24시간: 경기 결과 → 뉴스 → 다음 경기
   //  평소: 뉴스·부상 소식이 위로
   const ORDER: Record<string, string[]> = {
-    pre: ["formazione", "prossime", "assenze", "numeri", "notizie", "tabellone", "rosa"],
-    today: ["formazione", "prossime", "assenze", "numeri", "notizie", "tabellone", "rosa"],
-    post: ["risultato", "numeri", "notizie", "tabellone", "prossime", "formazione", "assenze", "rosa"],
-    normal: ["notizie", "numeri", "assenze", "prossime", "formazione", "tabellone", "rosa"],
-    mercato: ["notizie", "numeri", "assenze", "prossime", "formazione", "tabellone", "rosa"],
+    pre: ["formazione", "prossime", "assenze", "notizie", "tabellone", "rosa"],
+    today: ["formazione", "prossime", "assenze", "notizie", "tabellone", "rosa"],
+    post: ["risultato", "notizie", "tabellone", "prossime", "formazione", "assenze", "rosa"],
+    normal: ["notizie", "assenze", "prossime", "formazione", "tabellone", "rosa"],
+    mercato: ["notizie", "assenze", "prossime", "formazione", "tabellone", "rosa"],
   };
   const rank = (id: string) => { const i = ORDER[phase.kind].indexOf(id); return i < 0 ? 99 : i; };
   const ordered = [...sections].sort((a, b) => rank(a.id) - rank(b.id));

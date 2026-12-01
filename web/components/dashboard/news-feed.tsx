@@ -47,9 +47,7 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
 
   if (items.length === 0) {
     return (
-      <Empty title="아직 수집된 뉴스가 없어요">
-        12분마다 공식·공신력 있는 기자 위주로 수집해 한국어로 요약해요. 기사 전문은 저장하지 않고 요약과 원문 링크만 보여줘요.
-      </Empty>
+      <Empty title="아직 수집된 뉴스가 없어요" />
     );
   }
 

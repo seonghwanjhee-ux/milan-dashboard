@@ -72,7 +72,7 @@ export default async function StatsPage() {
             <RankList title="공격포인트 (골+도움)" rows={by("ga")} value={(r) => r.ga} sub={(r) => `${r.goals}골 ${r.assists}도움`} teams={teams} />
           </div>
         )}
-        <p className="text-xs text-muted">출처 football-data.org (리그 득점 상위 50명 안에서 계산). 도움 기록이 없는 선수는 0으로 셉니다.</p>
+        <p className="text-xs text-muted">출처 football-data.org · 리그 득점 상위 50명 · 도움 기록 없으면 0</p>
       </section>
 
       <section className="flex flex-col gap-[18px]">
@@ -114,7 +114,6 @@ export default async function StatsPage() {
           <AgeMinutesScatter squad={squad} />
           <SalaryValue squad={squad} />
         </div>
-        <p className="text-xs text-muted">90분당 슈팅·유효 슈팅 비율·골 전환율은 선수별 슈팅 데이터가 없어 계산하지 못해요.</p>
       </section>
     </Container>
   );

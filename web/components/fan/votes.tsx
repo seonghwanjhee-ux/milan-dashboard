@@ -100,7 +100,7 @@ export function MotmVote({ matchId, players }: { matchId: number; players: { id:
   const ranked = [...players].sort((a, b) => votesOf(b.id) - votesOf(a.id));
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-muted">오늘의 선수를 골라 주세요 · {total}명 참여 {mine && <span className="text-good">· 내 선택 반영됨 (다시 누르면 바꾸기)</span>}</p>
+      <p className="text-sm text-muted">{total}명 참여 {mine && <span className="text-good">· 내 선택 반영됨</span>}</p>
       {error && <p role="alert" className="text-xs text-red-ink">{error}</p>}
       <ul className="grid gap-1.5 sm:grid-cols-2">
         {ranked.map((p) => {

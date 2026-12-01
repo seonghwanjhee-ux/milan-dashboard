@@ -67,7 +67,7 @@ export function XgPanel({ overview }: { overview: MatchOverview }) {
       <div className="mb-4 flex flex-wrap justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">경기 내용 참고 · xG 득 vs 실</h2>
-          <p className="mt-1 text-[13px] text-muted">xG는 만들어낸 찬스의 질을 보는 보조 지표예요. 결과가 운이었는지 볼 때 참고하세요.</p>
+          <p className="mt-1 text-[13px] text-muted">기대 득점(찬스의 질) · Understat</p>
         </div>
         <div className="flex gap-4 text-[13px] text-muted">
           <span className="flex items-center gap-1.5"><span className="h-3 w-3 bg-red" />밀란</span>
@@ -77,9 +77,7 @@ export function XgPanel({ overview }: { overview: MatchOverview }) {
       {series.length === 0 ? (
         <div className="flex h-[170px] flex-col items-center justify-center gap-1 border-b border-line-2 text-center">
           <p className="font-label text-xl font-semibold text-red-ink">IN MANUTENZIONE · 점검 중</p>
-          <p className="max-w-md text-[13px] leading-relaxed text-muted">
-            xG 소스인 Understat이 11월 초부터 사이트 점검 중이에요. 복구되면 시즌 전체 경기를 자동으로 채워 이 자리에 막대로 보여줘요.
-          </p>
+          <p className="text-[13px] text-muted">Understat 점검 중 (11월~) · 복구되면 자동 표시</p>
         </div>
       ) : (
         <>

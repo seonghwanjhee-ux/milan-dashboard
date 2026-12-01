@@ -12,3 +12,7 @@ scripts/local/logs/
 
 # 커뮤니티 소개용 캡처 (커밋 안 함)
 promo/
+
+# 구글 OAuth 등 내려받은 키 파일 (절대 커밋하지 않음)
+client_secret_*.json
+*.apps.googleusercontent.com.json

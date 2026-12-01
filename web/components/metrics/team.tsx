@@ -64,7 +64,7 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <Card title="시간대별 득실" scope={chip} action={<CommentBadge kind="chart" targetKey="stats:goals_by_15" />}>
         <ByScope render={(s) => <GoalsBy15 matches={finishedIn(matches, s)} events={events} />} />
-        <p className="mt-3 text-xs text-muted">전반·후반 추가시간 골은 45분·90분 구간에 넣었어요. 득점 시간: 위키백과 경기 기록.</p>
+        <p className="mt-3 text-xs text-muted">추가시간 골은 45·90분 구간 · 위키백과</p>
       </Card>
 
       <Card title="선제골 · 선실점" scope={chip} action={<CommentBadge kind="chart" targetKey="stats:first_goal" />}>
@@ -80,7 +80,7 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
                 <div className="rounded-md bg-surface-2 py-2"><p className="text-xs text-muted">역전승</p><p className="font-display text-2xl">{f.comebacks}</p></div>
                 <div className="rounded-md bg-surface-2 py-2"><p className="text-xs text-muted">역전패</p><p className="font-display text-2xl">{f.blown}</p></div>
               </div>
-              {f.goalless > 0 && <p className="mt-2 text-xs text-muted">0:0 {f.goalless}경기는 빼고 셌어요.</p>}
+              {f.goalless > 0 && <p className="mt-2 text-xs text-muted">0:0 {f.goalless}경기 제외</p>}
             </>
           );
         }} />
@@ -124,18 +124,16 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
                 ))}
               </tbody>
             </table>
-          ) : <p className="text-sm text-muted">라인업 기록이 없어요.</p>;
+          ) : <p className="text-sm text-muted">라인업 기록 없음</p>;
         }} />
-        <p className="mt-2 text-xs text-muted">3경기 미만은 흐리게 표시했어요.</p>
+        <p className="mt-2 text-xs text-muted">3경기 미만 흐리게</p>
       </Card>
 
       <Card title="남은 일정 난이도" scope={<ScopeChip fixed="SA" />}>
-        {remaining.avg == null ? <p className="text-sm text-muted">남은 리그 경기가 없어요.</p> : (
+        {remaining.avg == null ? <p className="text-sm text-muted">남은 리그 경기 없음</p> : (
           <>
             <p className="font-display text-[44px] leading-none">{remaining.avg.toFixed(1)}<span className="ml-1 font-sans text-sm text-muted">위 (남은 상대 평균 순위)</span></p>
-            <p className="mt-2 text-sm text-muted">
-              리그 평균 {remaining.leagueAvg.toFixed(1)}위보다 {remaining.avg < remaining.leagueAvg ? "강한" : "약한"} 상대가 남았어요.
-            </p>
+            <p className="mt-2 text-sm text-muted">리그 평균 {remaining.leagueAvg.toFixed(1)}위</p>
             <ul className="mt-3 grid grid-cols-3 gap-2 text-center">
               <li className="rounded-md bg-surface-2 py-2"><p className="text-xs text-muted">남은 경기</p><p className="font-display text-xl">{remaining.games}</p></li>
               <li className="rounded-md bg-surface-2 py-2"><p className="text-xs text-muted">다음 5경기</p><p className="font-display text-xl">{remaining.next5?.toFixed(1) ?? "—"}위</p></li>
@@ -156,7 +154,7 @@ export function TeamMetrics({ matches, events, lineups, table, pace, lastPace }:
               </p>
             )}
           </div>
-          <p className="mt-2 text-xs text-muted">같은 라운드까지 쌓은 승점 (football-data.org 2025-26 결과).</p>
+          <p className="mt-2 text-xs text-muted">같은 라운드 기준 · football-data.org</p>
         </Card>
       )}
     </div>

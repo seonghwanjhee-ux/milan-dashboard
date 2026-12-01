@@ -4,14 +4,12 @@
  * 라인업 포메이션(match_lineups), 현재 순위(standings), 지난 시즌 리그 결과(league_results).
  * 범위: "SA" = 세리에A만, "ALL" = 전 대회.
  */
-import type { Lineup, Match, PaceRow, SeasonEvent, SeasonPlayerMatch, SquadPlayer, StandingRow } from "./data";
+import type { Lineup, Match, PaceRow, SeasonEvent, SeasonPlayerMatch, StandingRow } from "./data";
 
 export type Scope = "SA" | "ALL";
 export const SCOPES: Scope[] = ["SA", "ALL"];
 /** 표본이 적어 흐리게 보이는 기준 (출전시간) */
 export const MIN_MINUTES = 270;
-/** 자동 인사이트를 만드는 최소 경기 수 */
-export const MIN_GAMES = 5;
 
 export const inScope = (m: Pick<Match, "competition_code">, s: Scope) => s === "ALL" || m.competition_code === "SA";
 const isGoal = (e: SeasonEvent) => e.kind === "goal" || e.kind === "penalty_goal" || e.kind === "own_goal";
@@ -174,74 +172,6 @@ export function startShare(s: { appearances: number; subs_on?: number | null } |
   if (!s || !s.appearances) return null;
   const subs = s.subs_on ?? 0;
   return { starts: s.appearances - subs, subs, pct: Math.round(((s.appearances - subs) / s.appearances) * 100) };
-}
-
-/** 기록 달성 카운트다운: 다음 기준까지 1골(1도움, 2경기) 남은 선수 */
-const MILESTONES = { goals: [5, 10, 15, 20, 25, 30], assists: [5, 10, 15], appearances: [10, 20, 30, 40, 50] };
-export function countdowns(squad: SquadPlayer[]) {
-  const out: { player: SquadPlayer; text: string; left: number }[] = [];
-  for (const p of squad) {
-    const t = p.total;
-    if (!t) continue;
-    const name = p.name_ko ?? p.name.split(" ").at(-1)!;
-    const check = (v: number, list: number[], within: number, unit: string, what: string) => {
-      const next = list.find((x) => x > v);
-      if (next != null && next - v <= within) out.push({ player: p, left: next - v, text: `${name}, 시즌 ${what} ${next}${unit}까지 ${next - v}${unit}` });
-    };
-    check(t.goals, MILESTONES.goals, 1, "골", "");
-    check(t.assists, MILESTONES.assists, 1, "도움", "");
-    check(t.appearances, MILESTONES.appearances, 2, "경기", "출장");
-  }
-  return out.map((c) => ({ ...c, text: c.text.replace("시즌  ", "시즌 ") })).sort((a, b) => a.left - b.left);
-}
-
-// ---- 자동 인사이트 -----------------------------------------------------------
-
-export type Insight = { text: string; scope: Scope; games: number };
-
-/**
- * 데이터에서 한 줄 문장을 만든다. 표본이 MIN_GAMES 경기 미만이면 만들지 않는다.
- * 홈에는 날짜로 돌려가며 하루 1~2개.
- */
-export function insights(matches: Match[], events: SeasonEvent[], pms: SeasonPlayerMatch[], squad: SquadPlayer[], lineups: Lineup[]): Insight[] {
-  const out: Insight[] = [];
-  for (const scope of SCOPES) {
-    const fin = finishedIn(matches, scope);
-    const label = scope === "SA" ? "리그" : "전 대회";
-    // 선발 경기 승률 (뚜렷하게 높거나 낮을 때)
-    const covered = coveredMatches(fin, pms);
-    for (const p of squad) {
-      const started = covered.filter((m) => pms.some((r) => r.match_id === m.id && r.player_id === p.id && r.started));
-      if (started.length < MIN_GAMES) continue;
-      const rec = started.reduce((r, m) => add(r, m), empty());
-      const pct = winPct(rec);
-      if (pct >= 70 || pct <= 30) {
-        out.push({ scope, games: rec.p, text: `${p.name_ko ?? p.name} 선발 ${label} 경기 승률 ${pct}% (${rec.p}경기 ${rec.w}승 ${rec.d}무 ${rec.l}패)` });
-      }
-    }
-    // 선제골
-    const fg = firstGoal(fin, events);
-    if (fg.scored.p >= MIN_GAMES) out.push({ scope, games: fg.scored.p, text: `선제골을 넣은 ${label} 경기 ${fg.scored.w}승 ${fg.scored.d}무 ${fg.scored.l}패` });
-    if (fg.conceded.p >= MIN_GAMES) out.push({ scope, games: fg.conceded.p, text: `먼저 실점한 ${label} 경기 ${fg.conceded.w}승 ${fg.conceded.d}무 ${fg.conceded.l}패 · 역전승 ${fg.comebacks}번` });
-    // 골이 가장 많이 나온 시간대
-    if (fin.length >= MIN_GAMES) {
-      const { gf, ga } = goalsBy15(fin, events);
-      const i = gf.indexOf(Math.max(...gf));
-      if (gf[i] > 0) out.push({ scope, games: fin.length, text: `${label} 득점이 가장 많은 시간대는 ${BINS[i]}분 (${gf[i]}골)` });
-      const j = ga.indexOf(Math.max(...ga));
-      if (ga[j] > 0) out.push({ scope, games: fin.length, text: `${label} 실점이 가장 많은 시간대는 ${BINS[j]}분 (${ga[j]}골)` });
-    }
-    // 홈·원정
-    const ha = homeAway(fin);
-    for (const [name, r] of [["홈", ha.home], ["원정", ha.away]] as const) {
-      if (r.p >= MIN_GAMES) out.push({ scope, games: r.p, text: `${label} ${name} ${r.p}경기 ${r.w}승 ${r.d}무 ${r.l}패 · 경기당 승점 ${ppg(r).toFixed(1)}` });
-    }
-    // 포메이션
-    for (const f of byFormation(fin, lineups)) {
-      if (f.r.p >= MIN_GAMES) out.push({ scope, games: f.r.p, text: `${f.formation}로 나선 ${label} ${f.r.p}경기 승률 ${winPct(f.r)}%` });
-    }
-  }
-  return out;
 }
 
 export const pointsOf = (m: Match) => pts(m.result);

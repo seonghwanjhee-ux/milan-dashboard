@@ -96,7 +96,7 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
         <Card title="팀 기록" action={detail.statsSource ? <SourceLink url={detail.statsSource} /> : null}>
           {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : (
             <Empty title="이 경기 팀 기록은 아직 없어요">
-              {finished ? "팀 기록 소스(Transfermarkt)가 자동 수집을 막고 있어 이 경기는 비어 있어요. 득점·카드 시간은 아래 타임라인에 있어요." : "경기가 끝나면 채워져요."}
+              {finished ? "Transfermarkt 차단으로 없음 · 득점·카드는 아래 타임라인" : "경기 후 표시"}
             </Empty>
           )}
         </Card>
@@ -207,7 +207,7 @@ function StatBars({ stats, opponent }: { stats: TeamStats; opponent: string }) {
           </div>
         );
       })}
-      <p className="text-xs text-muted">유효 슈팅은 골(자책골 제외)+상대 선방으로 계산했어요. 선방은 그 팀 골키퍼가 막은 슈팅 수. 패스 성공률은 지금 쓰는 무료 데이터에 없어 빠져 있어요.</p>
+      <p className="text-xs text-muted">유효 슈팅 = 골 + 상대 선방 · 패스 성공률 데이터 없음</p>
     </div>
   );
 }
@@ -268,7 +268,7 @@ function PlayerTable({ rows, events }: { rows: MatchPlayerRow[]; events: MatchEv
           })}
         </tbody>
       </table>
-      <p className="px-3 pt-3 text-xs text-muted sm:px-0">골·카드 아래 작은 숫자는 시간(위키백과 경기 기록). 선수별 슈팅은 지금 쓰는 무료 데이터에 없어 빠져 있어요.</p>
+      <p className="px-3 pt-3 text-xs text-muted sm:px-0">작은 숫자: 골·카드 시간 (위키백과) · 선수별 슈팅 데이터 없음</p>
     </div>
   );
 }

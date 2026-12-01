@@ -82,8 +82,7 @@ export default async function MatchesPage() {
                   <>
                     <TiebreakRules><EuropaTiebreak /></TiebreakRules>
                     <p className="text-xs text-muted">
-                      출처: {el.sourceUrl ? <a href={el.sourceUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">위키백과</a> : "위키백과"} (CC BY-SA) ·
-                      편집자가 경기 뒤 갱신해서 반영이 몇 시간 늦을 수 있어요.
+                      출처: {el.sourceUrl ? <a href={el.sourceUrl} target="_blank" rel="noreferrer" className="underline-offset-2 hover:underline">위키백과</a> : "위키백과"} (CC BY-SA) · 경기 후 몇 시간 늦을 수 있음
                     </p>
                   </>
                 }

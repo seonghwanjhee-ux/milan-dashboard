@@ -109,7 +109,7 @@ function OddsBar({ o }: { o: Odds }) {
         <div className="bg-[#5a5a5a]" style={{ width: `${o.draw * 100}%` }} />
         <div className="rounded-r-sm bg-[#e8e8e8]" style={{ width: `${o.loss * 100}%` }} />
       </div>
-      <p className="mt-1 text-[11px] text-faint">해외 배당 {o.bookmakers}곳을 확률로 바꿔 마진을 뺀 중앙값 · 정보 제공용이며 베팅 권유가 아니에요</p>
+      <p className="mt-1 text-[11px] text-faint">해외 배당 {o.bookmakers}곳 중앙값 (마진 제외) · 정보 제공용, 베팅 권유 아님</p>
     </div>
   );
 }

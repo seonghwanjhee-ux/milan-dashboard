@@ -2,8 +2,7 @@ import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getFx, getMatches, getPlayer, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquad, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
-import { countdowns } from "@/lib/metrics";
+import { getFx, getMatches, getPlayer, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
 import { PlayerMetricsCard } from "@/components/metrics/player";
 import { CommentBadge } from "@/components/community/comment-badge";
 import { PlayerFanRatings } from "@/components/community/ratings";
@@ -50,7 +49,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
   const byComp = sortComps(seasonStats.map((s) => s.competition_code))
     .map((code) => seasonStats.find((s) => s.competition_code === code)!);
   const total = sumStats(seasonStats);
-  const [matches, events, pms, squad] = await Promise.all([getMatches(season), getSeasonEvents(season), getSeasonPlayerMatches(season), getSquad(season)]);
+  const [matches, events, pms] = await Promise.all([getMatches(season), getSeasonEvents(season), getSeasonPlayerMatches(season)]);
   const xg = p.player_season_xg.find((s) => s.season === season && s.competition_code === "SA");
   const warnings = yellowWarnings(Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])));
   const current = p.absences.find((a) => a.is_current);
@@ -201,7 +200,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
 
       <PlayerMetricsCard player={{ id: p.id, name: p.name, name_ko: p.name_ko, total, statsByComp: Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])) }}
         matches={matches} pms={pms} events={events}
-        countdown={countdowns(squad).filter((c) => c.player.id === p.id).map((c) => c.text)} />
+      />
 
       <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분까지</span>}>
         <MatchLog rows={p.player_match_stats} season={season} />

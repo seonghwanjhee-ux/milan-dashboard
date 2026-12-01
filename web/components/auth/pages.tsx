@@ -15,7 +15,7 @@ export function LoginPanel() {
   const go = async (p: Provider) => { setBusy(p); await signIn(p, next); };
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-surface p-6">
-      <p className="text-sm text-muted">글 읽기는 로그인 없이 돼요. 댓글·평점·예측 랭킹에 참여하려면 로그인해 주세요.</p>
+      <p className="text-sm text-muted">댓글 · 팬 평점 · 예측 랭킹</p>
       <button type="button" onClick={() => go("google")} disabled={!!busy} className={`${btn} bg-white text-[#1f1f1f] disabled:opacity-60`}>
         <span aria-hidden className="font-bold text-[#4285F4]">G</span>{busy === "google" ? "이동 중…" : "구글로 계속하기"}
       </button>
@@ -167,7 +167,7 @@ export function MyPage() {
 
       <section className={card}>
         <h2 className="mb-3 flex items-baseline justify-between text-lg font-bold">내 승부 예측 <Link href="/ranking" className="text-xs font-semibold text-red-ink">랭킹 →</Link></h2>
-        {preds.length === 0 ? <p className="text-sm text-muted">로그인한 상태로 한 예측이 여기에 모여요.</p> : (
+        {preds.length === 0 ? <p className="text-sm text-muted">아직 없음</p> : (
           <ul className="divide-y divide-line text-sm">
             {preds.map((p) => (
               <li key={p.match_id} className="flex justify-between py-2">
@@ -181,7 +181,7 @@ export function MyPage() {
 
       <section className={card}>
         <h2 className="mb-3 flex items-baseline justify-between text-lg font-bold">내 포메이션 <Link href="/formation" className="text-xs font-semibold text-red-ink">새로 짜기 →</Link></h2>
-        {forms.length === 0 ? <p className="text-sm text-muted">포메이션 페이지에서 [내 포메이션 저장]을 누르면 여기에 남아요.</p> : (
+        {forms.length === 0 ? <p className="text-sm text-muted">아직 없음</p> : (
           <ul className="divide-y divide-line text-sm">
             {forms.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 py-2">
@@ -195,7 +195,7 @@ export function MyPage() {
 
       <section className={card}>
         <h2 className="mb-3 text-lg font-bold">내 댓글</h2>
-        {comments.length === 0 ? <p className="text-sm text-muted">아직 쓴 댓글이 없어요.</p> : (
+        {comments.length === 0 ? <p className="text-sm text-muted">아직 없음</p> : (
           <ul className="divide-y divide-line text-sm">
             {comments.slice(0, 20).map((c) => (
               <li key={c.id} className="py-2">

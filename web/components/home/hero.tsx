@@ -38,18 +38,6 @@ function headlineKo(m: Match): string {
   return m.stage ? `${comp} ${STAGE[m.stage] ?? m.stage}` : comp;
 }
 
-/** 경기 후 한 줄 (점수는 바로 위 한국어 제목에 있어서 반복하지 않는다) */
-function review(): string {
-  return "경기 기록·팬 MOTM 투표는 아래 '경기 결과'에서.";
-}
-
-function intro(m: Match, missing: number, form: string): string {
-  const where = m.is_home ? "산 시로에서" : "원정에서";
-  const round = m.matchday ? `${COMPETITION[m.competition_code] ?? m.competition_name} ${m.matchday}라운드` :
-    `${COMPETITION[m.competition_code] ?? m.competition_name} ${m.stage ? STAGE[m.stage] ?? m.stage : ""}`.trim();
-  return `상대는 ${m.opponent_name}, ${where} 치르는 ${round}예요. 결장 예정 ${missing}명${form ? `, 최근 5경기 ${form}` : ""}. 경기 전에 알아야 할 것만 모았어요.`;
-}
-
 /** 오늘(OGGI): 큰 제목 + 다음 경기 티켓. 오른쪽에 빨강·검정 세로 줄무늬 */
 export function Hero({ next, missing, recent, daysToNext, teams, background, phase }: {
   next: Match | null; missing: number; recent: Match[]; daysToNext: number | null;
@@ -86,9 +74,8 @@ export function Hero({ next, missing, recent, daysToNext, teams, background, pha
             </h1>
             {t.ko && <p aria-hidden className="mt-2 font-label text-lg font-semibold text-red-ink">{t.ko}</p>}
           </div>
-          <p className="max-w-[460px] text-[17px] leading-relaxed text-ink-2">
-            {phase.kind === "post" && last ? `${review()} ` : ""}
-            {next ? intro(next, missing, form) : "예정된 경기가 없어요. 시즌 기록과 뉴스를 둘러보세요."}
+          <p className="font-label text-lg font-semibold text-ink-2">
+            {next ? <>{next.is_home ? "홈 · 산 시로" : "원정"}{form && <> · 최근 5경기 {form}</>} · 결장 {missing}명</> : "예정된 경기 없음"}
           </p>
         </div>
 

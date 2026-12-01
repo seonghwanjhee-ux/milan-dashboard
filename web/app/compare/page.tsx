@@ -37,8 +37,7 @@ export default async function ComparePage() {
         <CompareView players={players} />
       </Suspense>
       <p className="text-xs text-muted">
-        출전 시 승률·경기당 승점·90분당 득실차는 선수별 경기 기록이 있는 경기(11/27까지, Transfermarkt 차단 전)로 계산하고, 270분 미만이면 득실차를 비워 둬요.
-        연봉은 언론 보도 기준 추정치(세후). 슈팅 지표는 데이터가 없어 빠져 있어요.
+        출전 시 승률·승점·득실차: 11/27까지 경기 기준 (Transfermarkt 차단) · 득실차는 270분 이상 · 연봉: 언론 추정치(세후)
       </p>
     </Container>
   );

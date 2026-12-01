@@ -34,7 +34,7 @@ export function Timeline({ events, players, opponent }: { events: MatchEvent[]; 
     });
   }
   items.sort((a, b) => a.t - b.t);
-  if (items.length === 0) return <p className="text-sm text-muted">이 경기 득점·교체 기록이 아직 없어요.</p>;
+  if (items.length === 0) return <p className="text-sm text-muted">득점·교체 기록 없음</p>;
   const half = items.findIndex((i) => i.t >= 46);
 
   return (
@@ -58,7 +58,7 @@ export function Timeline({ events, players, opponent }: { events: MatchEvent[]; 
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-faint">골 옆 숫자는 그 시점 스코어(밀란:상대) · 상대 팀 교체는 데이터가 없어 빠져 있어요.</p>
+      <p className="mt-2 text-xs text-faint">골 옆: 그때 스코어(밀란:상대) · 상대 교체 데이터 없음</p>
     </div>
   );
 }
@@ -101,7 +101,7 @@ function Body({ it, right = false }: { it: Item; right?: boolean }) {
 export function SubImpact({ events, players }: { events: MatchEvent[]; players: MatchPlayerRow[] }) {
   const subs = players.filter((r) => r.participation === "played" && !r.started && r.sub_on_minute != null)
     .sort((a, b) => a.sub_on_minute! - b.sub_on_minute!);
-  if (subs.length === 0) return <p className="text-sm text-muted">교체 기록이 아직 없어요.</p>;
+  if (subs.length === 0) return <p className="text-sm text-muted">교체 기록 없음</p>;
   const goals = events.filter(isGoal);
   return (
     <ul className="flex flex-col divide-y divide-line">

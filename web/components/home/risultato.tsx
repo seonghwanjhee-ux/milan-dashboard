@@ -62,7 +62,7 @@ export function Risultato({ match: m, stats, teams }: { match: Match; stats: Tea
             })}
           </ul>
         ) : (
-          <p className="self-center text-center text-sm text-muted">팀 기록은 아직 없어요. 경기 기록 페이지에서 라인업과 선수 기록을 볼 수 있어요.</p>
+          <p className="self-center text-center text-sm text-muted">팀 기록 없음</p>
         )}
       </div>
     </section>
