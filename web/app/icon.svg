@@ -6,5 +6,6 @@
     <rect x="25.5" width="13" height="64" fill="#d3121b"/>
     <rect x="51" width="13" height="64" fill="#d3121b"/>
   </g>
-  <path d="M13 50V14h8.5L32 31.5 42.5 14H51v36h-8.5V29.5L32 46 21.5 29.5V50z" fill="#fff" stroke="#0b0b0b" stroke-width="2.5" stroke-linejoin="round"/>
+  <path fill-rule="evenodd" d="M15 51V13h18.5c8.6 0 14 4.9 14 12 0 5-2.8 8.7-7.2 10.4L48.5 51H38l-7.2-14.2h-6.3V51zM24.5 20.8v8.4h8.4c2.9 0 4.6-1.6 4.6-4.2s-1.7-4.2-4.6-4.2z"
+    fill="#fff" stroke="#0b0b0b" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke"/>
 </svg>

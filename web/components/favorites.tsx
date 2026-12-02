@@ -21,7 +21,7 @@ export function FavoriteButton({ id, name, className = "" }: { id: number; name:
   return (
     <button type="button" onClick={() => toggle(id)} aria-pressed={on}
       aria-label={on ? `${name} 즐겨찾기 해제` : `${name} 즐겨찾기`} title={on ? "즐겨찾기 해제" : "즐겨찾기 (이 브라우저에만 저장)"}
-      className={`flex h-7 w-7 items-center justify-center rounded-full text-base leading-none shadow transition-colors ${on ? "bg-[#f2c200] text-black" : "bg-black/55 text-white/80 hover:text-white"} ${className}`}>
+      className={`relative flex h-7 w-7 items-center justify-center rounded-full text-base leading-none shadow transition-colors before:absolute before:-inset-2 before:content-[''] ${on ? "bg-[#f2c200] text-black" : "bg-black/55 text-white/80 hover:text-white"} ${className}`}>
       {on ? "★" : "☆"}
     </button>
   );

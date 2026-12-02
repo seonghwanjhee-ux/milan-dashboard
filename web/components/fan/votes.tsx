@@ -40,7 +40,7 @@ export function ReactionBar({ id, counts, mine, onToggle }: {
         const on = mine === e;
         return (
           <button key={e} type="button" onClick={() => onToggle(id, e)} aria-pressed={on}
-            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] ${on ? "border-stamp-red bg-[#fde8e8]" : "border-paper-line hover:border-paper-muted"}`}>
+            className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[13px] max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center ${on ? "border-stamp-red bg-[#fde8e8]" : "border-paper-line hover:border-paper-muted"}`}>
             <span aria-hidden>{e}</span>{n > 0 && <span className="tabular text-paper-ink-2">{n}</span>}
             <span className="sr-only">{e}{n > 0 ? ` ${n}개` : ""}</span>
           </button>
@@ -68,7 +68,7 @@ export function ScorePrediction({ matchId, opponent }: { matchId: number; oppone
       <p className="text-[13px] text-muted">팬 승부 예측 {mine && <span className="text-good">· 내 예측 {mine.milan}:{mine.opp}</span>}</p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm">밀란</span>{num(m, setM, "밀란 득점")}<span className="font-display text-xl">:</span>{num(o, setO, `${opponent} 득점`)}<span className="text-sm">{opponent}</span>
-        <button type="button" onClick={() => vote({ milan: m, opp: o })} className="ml-1 rounded bg-red px-3 py-1.5 text-sm font-semibold text-white hover:bg-red/90">
+        <button type="button" onClick={() => vote({ milan: m, opp: o })} className="ml-1 rounded bg-red px-3 py-1.5 text-sm font-semibold text-white hover:bg-red/90 max-sm:min-h-11">
           {mine ? "바꾸기" : "예측하기"}
         </button>
       </div>
@@ -109,7 +109,7 @@ export function MotmVote({ matchId, players }: { matchId: number; players: { id:
           return (
             <li key={p.id}>
               <button type="button" onClick={() => vote({ player_id: p.id })} aria-pressed={on}
-                className={`relative flex w-full items-center gap-2 overflow-hidden rounded border px-3 py-1.5 text-left text-sm ${on ? "border-red" : "border-line-2 hover:border-ink"}`}>
+                className={`relative flex w-full items-center gap-2 overflow-hidden rounded border px-3 py-1.5 text-left text-sm max-sm:min-h-11 ${on ? "border-red" : "border-line-2 hover:border-ink"}`}>
                 <span aria-hidden className="absolute inset-y-0 left-0 bg-red-soft" style={{ width: `${total ? (v / total) * 100 : 0}%` }} />
                 <span className="tabular relative text-xs text-muted">{p.shirt ?? "-"}</span>
                 <span className="relative flex-1 truncate">{p.name}</span>

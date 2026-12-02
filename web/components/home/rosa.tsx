@@ -1,3 +1,4 @@
+import { AlbumGrid } from "./album-grid";
 import { Scoped } from "@/components/scope-chip";
 import Image from "next/image";
 import Link from "next/link";
@@ -53,9 +54,7 @@ export function SquadAlbum({ squad, season }: { squad: SquadPlayer[]; season: nu
             <span className="font-display text-[26px] leading-none">{g.it}</span>
             <span className="font-label text-[17px] font-semibold text-muted">{g.ko} {g.players.length}명</span>
           </h3>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))] sm:gap-5">
-            {g.players.map((p) => <StickerCard key={p.id} p={p} index={n++} season={season} />)}
-          </div>
+          <AlbumGrid cards={g.players.map((p) => <StickerCard key={p.id} p={p} index={n++} season={season} />)} />
         </section>
       ))}
     </div>

@@ -17,12 +17,13 @@ function zoneOf(pos: number, zones: Zone[]): Zone | undefined {
 export function StandingsTable({ rows, zones = [], footer }: { rows: StandingsRow[]; zones?: Zone[]; footer?: ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
+      <p aria-hidden className="text-[11px] text-faint sm:hidden">옆으로 밀어 더 보기 →</p>
       <div className="-mx-5 overflow-x-auto px-5">
         <table className="tabular w-full min-w-[440px] text-[13px]">
           <thead>
             <tr className="border-b border-line text-right text-xs text-muted">
-              <th className="w-7 py-2 pr-1 text-left font-medium">#</th>
-              <th className="py-2 text-left font-medium">팀</th>
+              <th className="sticky left-0 z-10 w-7 bg-surface py-2 pr-1 text-left font-medium">#</th>
+              <th className="sticky left-7 z-10 bg-surface py-2 text-left font-medium">팀</th>
               <th className="py-2 font-medium" title="경기 수">경기</th>
               <th className="py-2 font-medium">승</th>
               <th className="py-2 font-medium">무</th>
@@ -37,13 +38,15 @@ export function StandingsTable({ rows, zones = [], footer }: { rows: StandingsRo
             {rows.map((r) => {
               const z = zoneOf(r.position, zones);
               const gd = r.goals_for - r.goals_against;
+              // 고정 열은 옆으로 밀 때 뒤 칸이 비치지 않게 불투명 배경 (밀란 줄은 붉은 기운 섞어서)
+              const stick = r.isMilan ? "bg-[color-mix(in_srgb,var(--red)_16%,var(--surface))]" : "bg-surface";
               return (
                 <tr key={r.team_name} className={`border-b border-line text-right last:border-0 ${r.isMilan ? "bg-red-soft font-bold" : ""}`}>
-                  <td className="relative py-1.5 pr-1 text-left text-muted">
+                  <td className={`sticky left-0 z-10 py-1.5 pr-1 text-left text-muted ${stick}`}>
                     {z && <span aria-hidden className="absolute -left-2 bottom-1 top-1 w-[3px] rounded-full" style={{ background: z.color }} />}
                     {r.position}
                   </td>
-                  <td className="max-w-[150px] py-1.5 text-left">
+                  <td className={`sticky left-7 z-10 max-w-[150px] py-1.5 text-left ${stick}`}>
                     <span className="flex items-center gap-2">
                       {r.crest !== undefined && <TeamCrest team={r.crest} size={18} />}
                       <span className="truncate">{r.team_name}</span>

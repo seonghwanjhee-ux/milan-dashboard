@@ -191,13 +191,13 @@ function CommentItem({ c, now, canAct, onReply, onLike, onReport, onDelete, onEd
       ) : <p className="mt-0.5 whitespace-pre-wrap break-words text-[15px]">{c.body}</p>}
       <div className="mt-1.5 flex flex-wrap items-center gap-1 text-xs text-muted">
         <button type="button" onClick={() => onLike(c)} aria-pressed={c.liked}
-          className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 ${c.liked ? "border-red text-red-ink" : "border-line-2"}`}>👍 {c.like_count || ""}<span className="sr-only">공감</span></button>
-        {canAct && <button type="button" onClick={onReply} className="min-h-8 px-2 hover:text-ink">답글</button>}
-        {editable && !editing && <button type="button" onClick={() => setEditing(true)} className="min-h-8 px-2 hover:text-ink">수정</button>}
-        {c.is_mine && <button type="button" onClick={() => onDelete(c)} className="min-h-8 px-2 hover:text-ink">삭제</button>}
+          className={`inline-flex min-h-8 max-sm:min-h-11 items-center gap-1 rounded-full border px-2.5 ${c.liked ? "border-red text-red-ink" : "border-line-2"}`}>👍 {c.like_count || ""}<span className="sr-only">공감</span></button>
+        {canAct && <button type="button" onClick={onReply} className="min-h-8 max-sm:min-h-11 px-2 hover:text-ink">답글</button>}
+        {editable && !editing && <button type="button" onClick={() => setEditing(true)} className="min-h-8 max-sm:min-h-11 px-2 hover:text-ink">수정</button>}
+        {c.is_mine && <button type="button" onClick={() => onDelete(c)} className="min-h-8 max-sm:min-h-11 px-2 hover:text-ink">삭제</button>}
         {canAct && !c.is_mine && (
           <span className="relative">
-            <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} className="min-h-8 px-2 hover:text-ink">신고</button>
+            <button type="button" onClick={() => setMenu(!menu)} aria-expanded={menu} className="min-h-8 max-sm:min-h-11 px-2 hover:text-ink">신고</button>
             {menu && (
               <span className="absolute left-0 z-20 mt-1 flex w-36 flex-col rounded-md border border-line bg-surface p-1 shadow-lg">
                 {REASONS.map(([k, label]) => (

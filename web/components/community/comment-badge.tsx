@@ -45,7 +45,7 @@ export function CommentBadge({ kind, targetKey, label = "", className = "" }: { 
   useEffect(() => { count(kind, targetKey, setN); }, [kind, targetKey]);
   return (
     <Link href={`/t/${kind}/${encodeURIComponent(targetKey)}`} title="댓글 보기·쓰기"
-      className={`inline-flex min-h-8 items-center gap-1 rounded-full border border-line-2 px-2.5 text-xs font-semibold text-muted hover:border-red hover:text-ink ${className}`}>
+      className={`inline-flex min-h-8 max-sm:min-h-11 items-center gap-1 rounded-full border border-line-2 px-2.5 text-xs font-semibold text-muted hover:border-red hover:text-ink ${className}`}>
       <span aria-hidden>💬</span>{n ?? "·"}{label && <span className="font-normal">{label}</span>}
       <span className="sr-only">댓글 {n ?? 0}개</span>
     </Link>
@@ -59,7 +59,7 @@ export function InlineComments({ kind, targetKey, title, className = "" }: { kin
   return (
     <>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}
-        className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold ${className}`}>
+        className={`inline-flex min-h-8 max-sm:min-h-11 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold ${className}`}>
         <span aria-hidden>💬</span>{n ?? "·"} {open ? "닫기" : "댓글"}
       </button>
       {open && (

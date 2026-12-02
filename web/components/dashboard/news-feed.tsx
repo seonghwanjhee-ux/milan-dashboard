@@ -33,7 +33,7 @@ function split(summary: string | null, fallback: string): { head: string; body: 
 function Pill({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
-      className={`rounded px-3 py-1.5 font-label text-[15px] font-semibold leading-none ${active ? "bg-red text-white" : "border border-line-2 text-muted hover:text-ink"}`}>
+      className={`rounded px-3 py-1.5 font-label text-[15px] font-semibold leading-none max-sm:min-h-11 ${active ? "bg-red text-white" : "border border-line-2 text-muted hover:text-ink"}`}>
       {children}
     </button>
   );
@@ -43,6 +43,8 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
   const [topic, setTopic] = useState<(typeof TOPICS)[number]>("all");
   const [cred, setCred] = useState<(typeof CREDS)[number]>("all");
   const [showAll, setShowAll] = useState(false);
+  // 뉴스 페이지: 한 번에 10개씩 (길게 스크롤하지 않게)
+  const [count, setCount] = useState(10);
   const reactions = useReactions(items.map((n) => n.id));
 
   if (items.length === 0) {
@@ -57,6 +59,7 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
     .filter((n) => topic === "all" || n.topics.includes(topic))
     .filter((n) => cred === "all" || n.credibility === cred)
     .slice(0, limit);
+  const visible = limit ? shown : shown.slice(0, count);
 
   return (
     <div className="flex flex-col gap-3">
@@ -80,7 +83,7 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
       )}
       {shown.length === 0 ? <Empty title="조건에 맞는 기사가 없어요" /> : (
         <ul className="rounded-[10px] bg-paper px-4 py-2 text-paper-ink sm:px-6">
-          {shown.map((n) => {
+          {visible.map((n) => {
             const st = stampOf(n);
             const { head, body } = split(n.summary_ko, n.title);
             return (
@@ -124,6 +127,12 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
             );
           })}
         </ul>
+      )}
+      {visible.length < shown.length && (
+        <button type="button" onClick={() => setCount((c) => c + 10)}
+          className="mx-auto min-h-11 rounded-md border border-line-2 px-5 text-sm font-semibold text-muted hover:text-ink">
+          더 보기 ({shown.length - visible.length})
+        </button>
       )}
     </div>
   );

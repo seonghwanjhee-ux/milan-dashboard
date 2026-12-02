@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <Container className="pb-[72px] pt-10">
       <SectionLabel title="PRIVACY" ko="개인정보처리방침" tone="red" sub={`시행일 ${SITE.termsVersion}`} />
       <article className="mt-6 max-w-[760px] text-[15px] leading-relaxed text-ink-2">
-        <p>{SITE.name}(이하 &ldquo;사이트&rdquo;)는 AC밀란 팬이 만든 비영리 개인 프로젝트예요. 회원 기능(댓글·팬 평점·예측 랭킹·내 포메이션)에 꼭 필요한 정보만 받고, 광고나 마케팅에 쓰지 않아요.</p>
+        <p>{SITE.name}(이하 &ldquo;사이트&rdquo;)은 AC밀란 팬이 만든 비영리 개인 프로젝트예요. 회원 기능(댓글·팬 평점·예측 랭킹·내 포메이션)에 꼭 필요한 정보만 받고, 광고나 마케팅에 쓰지 않아요.</p>
 
         <h2 className={h2}>1. 받는 정보</h2>
         <ul className="list-disc space-y-1 pl-5">

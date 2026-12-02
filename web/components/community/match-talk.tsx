@@ -36,7 +36,7 @@ export function MatchTalk({ matchId, title }: { matchId: number; title: string }
         <div role="tablist" aria-label="경기 스레드" className="inline-flex w-fit rounded-lg border border-line bg-surface-2 p-0.5">
           {tabs.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`min-h-9 rounded-md px-3 text-sm ${tab === k ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
+              className={`min-h-9 max-sm:min-h-11 rounded-md px-3 text-sm ${tab === k ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
               {LABEL[k]} <span className="tabular text-xs opacity-70">{threads.find((t) => t.kind === k)?.comment_count ?? 0}</span>
             </button>
           ))}

@@ -31,7 +31,7 @@ export function ScopeToggle({ className = "" }: { className?: string }) {
     <div role="group" aria-label="기록 범위" className={`inline-flex rounded-lg border border-line bg-surface-2 p-0.5 ${className}`}>
       {opts.map(([v, label]) => (
         <button key={v} type="button" onClick={() => setScope(v)} aria-pressed={scope === v}
-          className={`min-h-9 rounded-md px-3 text-sm font-semibold ${scope === v ? "bg-paper text-paper-ink" : "text-muted hover:text-ink"}`}>
+          className={`min-h-9 max-sm:min-h-11 rounded-md px-3 text-sm font-semibold ${scope === v ? "bg-paper text-paper-ink" : "text-muted hover:text-ink"}`}>
           {label}
         </button>
       ))}

@@ -88,7 +88,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
         <div className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface-2 p-0.5" role="tablist" aria-label="대회">
           {[TOTAL, ...comps].map((c) => (
             <button key={c} type="button" role="tab" aria-selected={comp === c} onClick={() => setComp(c)}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm max-sm:min-h-11 ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
               {c !== TOTAL && <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[c] }} />}
               {c === TOTAL ? "전 대회" : COMPETITION[c] ?? c}
             </button>
@@ -97,7 +97,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="포지션 필터">
           {FILTERS.map((f) => (
             <button key={f} type="button" onClick={() => setFilter(f)} aria-pressed={filter === f}
-              className={`rounded-md border px-2.5 py-1 text-sm ${filter === f ? "border-red bg-red text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
+              className={`max-sm:min-h-11 rounded-md border px-2.5 py-1 text-sm ${filter === f ? "border-red bg-red text-white" : "border-line bg-surface text-muted hover:text-ink"}`}>
               {f === "ALL" ? "전체" : POSITION_GROUP[f]}
               <span className="ml-1 text-xs opacity-60">{f === "ALL" ? players.length : players.filter((p) => p.position_group === f).length}</span>
             </button>
@@ -105,6 +105,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
         </div>
       </div>
 
+      <p aria-hidden className="text-[11px] text-faint sm:hidden">옆으로 밀어 더 보기 →</p>
       <div className="-mx-4 overflow-x-auto sm:mx-0">
         <table className="w-full min-w-[940px] border-collapse text-sm">
           <thead>

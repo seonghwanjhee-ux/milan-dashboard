@@ -52,7 +52,7 @@ export function MatchLog({ rows, season }: { rows: PlayerMatchRow[]; season: num
         <div className="inline-flex w-fit flex-wrap rounded-lg border border-line bg-surface-2 p-0.5" role="tablist" aria-label="대회">
           {[TOTAL, ...comps].map((c) => (
             <button key={c} type="button" role="tab" aria-selected={comp === c} onClick={() => { setComp(c); setHover(null); }}
-              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm max-sm:min-h-11 ${comp === c ? "bg-paper font-semibold text-paper-ink" : "text-muted hover:text-ink"}`}>
               {c !== TOTAL && <span className="h-2 w-2 rounded-sm" style={{ background: COMP_COLOR[c] }} />}
               {c === TOTAL ? "전체" : COMPETITION[c] ?? c}
             </button>

@@ -12,7 +12,7 @@ export default function TermsPage() {
       <SectionLabel title="REGOLE" ko="이용약관" tone="red" sub={`시행일 ${SITE.termsVersion}`} />
       <article className="mt-6 max-w-[760px] text-[15px] leading-relaxed text-ink-2">
         <h2 className={h2}>1. 사이트</h2>
-        <p>{SITE.name}는 AC밀란 팬이 만든 비영리 개인 프로젝트로, AC밀란 구단과 관계가 없어요. 경기·선수 정보는 공개 자료를 자동으로 모은 것이라 늦거나 틀릴 수 있어요.</p>
+        <p>{SITE.name}은 AC밀란 팬이 만든 비영리 개인 프로젝트로, AC밀란 구단과 관계가 없어요. 경기·선수 정보는 공개 자료를 자동으로 모은 것이라 늦거나 틀릴 수 있어요.</p>
 
         <h2 className={h2}>2. 가입</h2>
         <ul className="list-disc space-y-1 pl-5">
