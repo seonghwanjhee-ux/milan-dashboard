@@ -254,7 +254,9 @@ class TransfermarktCollector:
         finished = self.db.select("matches", {"select": "id,tm_match_id", "season": f"eq.{self.season}",
                                               "result": "not.is.null", "tm_match_id": "not.is.null",
                                               "order": "kickoff_at.desc"})
-        have = {r["match_id"] for r in self.db.select("match_lineups", {"select": "match_id", "kind": "eq.actual"})}
+        # 뉴스 기사로 잡은 '공식 선발'은 경기 뒤 Transfermarkt 실제 선발로 바꾼다
+        have = {r["match_id"] for r in self.db.select("match_lineups", {"select": "match_id,source_name", "kind": "eq.actual"})
+                if r["source_name"] in ("Transfermarkt", "ESPN")}
         todo = [m for m in finished if m["id"] not in have][:MAX_LINEUPS_PER_RUN]
         self.run.details["lineups_missing"] = len(todo)
         if not todo:

@@ -48,12 +48,10 @@ const NEXT_KEY = "milanhub:after-login";
 export async function signIn(provider: Provider, next: string) {
   try { sessionStorage.setItem(NEXT_KEY, next); } catch { /* 저장이 막혀도 홈으로 돌아온다 */ }
   await sb().auth.signInWithOAuth({
-    provider,
-    options: {
-      redirectTo: `${window.location.origin}/auth/callback`,
-      // 카카오: 닉네임만 받는다 (이메일 동의 항목을 쓰지 않음)
-      ...(provider === "kakao" ? { scopes: "profile_nickname" } : {}),
-    },
+    // 카카오는 Supabase 기본 제공자를 쓰지 않는다: 기본 제공자가 이메일·프로필 사진을 항상 함께 요청해서
+    // 동의 항목을 닉네임만 둔 앱에서 KOE205가 난다. 대신 커스텀 OIDC 제공자(custom:kakao, 범위 = 닉네임)로 로그인.
+    provider: (provider === "kakao" ? "custom:kakao" : provider) as Parameters<SupabaseClient["auth"]["signInWithOAuth"]>[0]["provider"],
+    options: { redirectTo: `${window.location.origin}/auth/callback` },
   });
 }
 

@@ -64,15 +64,16 @@
    - 운영정책 동의 → 저장
 4. 만든 앱을 누르면 **앱 키** 가 보인다. 이 중 **REST API 키**가 Supabase에 넣을 Client ID다.
 
-### B-3. 설정
-5. **앱 설정 → 플랫폼 → Web 플랫폼 등록**: 사이트 도메인에 사이트 주소, `http://localhost:3000`.
-6. **제품 설정 → 카카오 로그인**
-   - 활성화 설정: **ON**
-   - Redirect URI 등록: **Supabase 콜백 주소** (구글과 같은 주소)
+### B-3. 설정 (2025년 개편된 콘솔 기준: 키 중심 메뉴)
+5. **앱 → 플랫폼 키 → REST API 키** → 키를 눌러 상세 화면으로 들어간다.
+   - **카카오 로그인 리다이렉트 URI**: **Supabase 콜백 주소** 등록 (끝에 `/` 없이 정확히)
+   - **클라이언트 시크릿 (카카오 로그인)**: 코드 생성 → 활성화(사용함). 이 값이 Client Secret
+   - (예전 콘솔의 '제품 설정 → 카카오 로그인 → 보안' 메뉴가 여기로 옮겨졌다)
+6. **카카오 로그인 → 일반**(또는 활성화 설정): **사용(ON)**
 7. **카카오 로그인 → 동의항목**
-   - **닉네임(profile_nickname)**: 필수 동의 (사용 목적: 서비스 내 닉네임 기본값)
-   - 프로필 사진, **카카오계정(이메일)**: 설정하지 않음 (이메일은 받지 않기로 했으므로)
-8. **카카오 로그인 → 보안 → Client Secret**: 코드 생성 → 활성화 상태 **사용함**. 이 값이 Client Secret.
+   - **닉네임(profile_nickname)**: 필수 동의
+   - 프로필 사진, **카카오계정(이메일)**: 설정하지 않음
+8. Web 플랫폼 도메인은 **등록하지 않아도 된다** — 우리는 JavaScript SDK가 아니라 Supabase(REST 방식)로 로그인한다.
 9. Supabase 대시보드 → **Authentication → Sign In / Providers → Kakao**
    - Enable 켜기 → REST API 키(Client ID), Client Secret 붙여 넣기
    - **Allow users without an email** 켜기 → Save
@@ -85,3 +86,29 @@
 
 - 키를 넣은 뒤 알려 주면, 로컬과 배포 사이트에서 구글·카카오 로그인을 시험한다.
 - 처음 가입한 본인 계정을 관리자로 지정한다.
+
+---
+
+## B-4. 카카오를 커스텀 OIDC 제공자로 (KOE205 해결, 2026-12-02)
+
+Supabase **기본 카카오 제공자는 이메일·프로필 사진을 항상 함께 요청**해서, 동의 항목을 닉네임만 둔 앱에서는
+`KOE205 (설정하지 않은 동의 항목: account_email)` 가 난다. 그래서 **커스텀 OIDC 제공자 `custom:kakao`** 로 바꿔
+요청 범위를 닉네임만으로 정한다 (무료 플랜도 커스텀 제공자 3개까지).
+
+카카오 콘솔
+1. **카카오 로그인 → (일반/고급) → OpenID Connect**: **사용(ON)**
+2. **앱 → 플랫폼 키 → REST API 키** 상세의 **리다이렉트 URI**: 아래 Supabase 화면에 나오는 Callback URL과 같은지 확인 (다르면 그 주소를 추가)
+
+Supabase 대시보드 → **Authentication → Sign In / Providers**
+3. 기본 **Kakao** 제공자는 **끄기**(Enable 해제 → Save)
+4. **커스텀 제공자 추가** (Custom / OIDC provider, "Add provider")
+   - 종류: **OIDC** (자동 탐색)
+   - Identifier: **`custom:kakao`** (사이트 코드가 이 이름으로 부른다)
+   - Name: 카카오
+   - Issuer: **`https://kauth.kakao.com`**
+   - Client ID: REST API 키 / Client Secret: 카카오 클라이언트 시크릿
+   - Scopes: **`profile_nickname`** (openid는 자동으로 붙는다)
+   - **Email optional(이메일 없이 가입 허용): 켜기**
+   - 화면의 **Callback URL**을 2번처럼 카카오에 등록돼 있는지 확인 → Save
+
+문제가 생기면: 로그인 후 오류가 "nonce" 관련이면 Skip nonce check, "code_verifier/PKCE" 관련이면 PKCE를 끄고 다시 시도.

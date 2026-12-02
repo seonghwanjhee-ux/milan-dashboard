@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { afterLoginPath, errorText, sb, signIn, signOut, useAuth, type Provider } from "@/lib/auth";
 import { SITE } from "@/lib/site";
+import { NicknameField, type NickState } from "./nickname-field";
 
 const btn = "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md px-4 font-semibold";
 
@@ -16,11 +17,13 @@ export function LoginPanel() {
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3 rounded-lg border border-line bg-surface p-6">
       <p className="text-sm text-muted">댓글 · 팬 평점 · 예측 랭킹</p>
-      <button type="button" onClick={() => go("google")} disabled={!!busy} className={`${btn} bg-white text-[#1f1f1f] disabled:opacity-60`}>
-        <span aria-hidden className="font-bold text-[#4285F4]">G</span>{busy === "google" ? "이동 중…" : "구글로 계속하기"}
+      <button type="button" onClick={() => go("google")} disabled={!!busy}
+        className="relative flex min-h-12 w-full items-center justify-center rounded-md border border-[#747775] bg-white px-4 font-[Roboto,system-ui,sans-serif] text-[15px] font-medium text-[#1f1f1f] disabled:opacity-60">
+        <GoogleLogo className="absolute left-4 h-5 w-5" />{busy === "google" ? "이동 중…" : "Google 계정으로 로그인"}
       </button>
-      <button type="button" onClick={() => go("kakao")} disabled={!!busy} className={`${btn} bg-[#FEE500] text-[#191919] disabled:opacity-60`}>
-        <span aria-hidden>💬</span>{busy === "kakao" ? "이동 중…" : "카카오로 계속하기"}
+      <button type="button" onClick={() => go("kakao")} disabled={!!busy}
+        className="relative flex min-h-12 w-full items-center justify-center rounded-xl bg-[#FEE500] px-4 text-[15px] font-semibold text-black/85 disabled:opacity-60">
+        <KakaoSymbol className="absolute left-4 h-5 w-5" />{busy === "kakao" ? "이동 중…" : "카카오 로그인"}
       </button>
       <p className="text-xs leading-relaxed text-muted">
         받는 정보는 소셜 계정 고유 번호와 닉네임뿐이에요. 자세한 내용은 <Link href="/privacy" className="underline">개인정보처리방침</Link>.
@@ -66,6 +69,7 @@ export function WelcomeForm() {
   const guess = (meta.name ?? meta.full_name ?? meta.nickname ?? "").replace(/[^가-힣A-Za-z0-9_]/g, "").slice(0, 12);
   const [typed, setNickname] = useState<string | null>(null);
   const nickname = typed ?? (guess.length >= 2 ? guess : "");
+  const [nick, setNick] = useState<NickState>("empty");
   const [age, setAge] = useState(false);
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState("");
@@ -86,11 +90,10 @@ export function WelcomeForm() {
   };
   return (
     <form onSubmit={submit} className="mx-auto flex w-full max-w-sm flex-col gap-4 rounded-lg border border-line bg-surface p-6">
-      <label className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">닉네임</span>
-        <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={12} required
-          className="min-h-11 rounded-md border border-line-2 bg-surface-2 px-3" placeholder="한글·영문·숫자·_ 2~12자" />
-      </label>
+        <NicknameField value={nickname} onChange={setNickname} onState={setNick} />
+      </div>
       <label className="flex items-start gap-2.5 text-sm">
         <input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} className="mt-1 h-4 w-4 accent-red" required />
         <span><b>[필수]</b> 만 14세 이상입니다</span>
@@ -100,7 +103,7 @@ export function WelcomeForm() {
         <span><b>[필수]</b> <Link href="/terms" target="_blank" className="underline">이용약관</Link>과 <Link href="/privacy" target="_blank" className="underline">개인정보처리방침</Link>에 동의합니다</span>
       </label>
       {error && <p className="text-sm text-red-ink" role="alert">{error}</p>}
-      <button type="submit" disabled={busy || !age || !terms} className={`${btn} bg-red text-white disabled:opacity-50`}>{busy ? "저장 중…" : "가입 마치기"}</button>
+      <button type="submit" disabled={busy || !age || !terms || nick !== "ok"} className={`${btn} bg-red text-white disabled:opacity-50`}>{busy ? "저장 중…" : "가입 마치기"}</button>
       <button type="button" onClick={() => signOut().then(() => router.replace("/"))} className="text-xs text-muted underline">가입하지 않고 나가기</button>
     </form>
   );
@@ -117,6 +120,7 @@ export function MyPage() {
   const [typed, setNickname] = useState<string | null>(null);
   const nickname = typed ?? profile?.nickname ?? "";
   const [msg, setMsg] = useState("");
+  const [nick, setNick] = useState<NickState>("same");
   const [preds, setPreds] = useState<MyPrediction[]>([]);
   const [comments, setComments] = useState<MyComment[]>([]);
   const [forms, setForms] = useState<MyFormation[]>([]);
@@ -156,11 +160,10 @@ export function MyPage() {
     <div className="grid gap-5 lg:grid-cols-2">
       <section className={card}>
         <h2 className="mb-3 text-lg font-bold">내 정보</h2>
-        <p className="mb-3 text-sm text-muted">{profile.provider === "kakao" ? "카카오" : profile.provider === "google" ? "구글" : profile.provider} 계정 · {profile.created_at.slice(0, 10)} 가입</p>
-        <div className="flex gap-2">
-          <input value={nickname} onChange={(e) => setNickname(e.target.value)} maxLength={12} aria-label="닉네임"
-            className="min-h-11 flex-1 rounded-md border border-line-2 bg-surface-2 px-3" />
-          <button type="button" onClick={rename} className="min-h-11 rounded-md border border-line-2 px-4 text-sm font-semibold hover:border-red">바꾸기</button>
+        <p className="mb-3 text-sm text-muted">{profile.provider.includes("kakao") ? "카카오" : profile.provider === "google" ? "구글" : profile.provider} 계정 · {profile.created_at.slice(0, 10)} 가입</p>
+        <div className="flex items-start gap-2">
+          <div className="flex-1"><NicknameField value={nickname} onChange={setNickname} onState={setNick} current={profile.nickname} /></div>
+          <button type="button" onClick={rename} disabled={nick !== "ok"} className="min-h-11 rounded-md border border-line-2 px-4 text-sm font-semibold hover:border-red disabled:opacity-40">바꾸기</button>
         </div>
         {msg && <p className="mt-2 text-sm text-muted" role="status">{msg}</p>}
       </section>
@@ -224,5 +227,26 @@ export function MyPage() {
         )}
       </section>
     </div>
+  );
+}
+
+/** 구글 공식 'G' 로고 (로그인 버튼 가이드의 4색 그대로) */
+function GoogleLogo({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+/** 카카오 말풍선 심볼 (검정) */
+function KakaoSymbol({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 18 18" className={className} aria-hidden>
+      <path fill="#000" d="M9 1.5C4.58 1.5 1 4.32 1 7.8c0 2.25 1.5 4.22 3.75 5.33-.16.59-.6 2.13-.69 2.46-.11.41.15.41.32.3.13-.09 2.06-1.4 2.9-1.96.56.08 1.13.12 1.72.12 4.42 0 8-2.82 8-6.3S13.42 1.5 9 1.5z" />
+    </svg>
   );
 }
