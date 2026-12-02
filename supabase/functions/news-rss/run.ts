@@ -1,6 +1,6 @@
 // 한 번 실행: 소스 수집 → 밀란 기사 거르기 → Gemini 요약·분류 → 신뢰도·묶기 → 저장
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
-import {
+import { withHouseReporter,
   buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
   parseOfficialList, sanitizeCurated, sha256, betterThan,
   type Curated, type FeedItem, type NewsAbsence, type Reporter, type Source, lineupSlots, matchSquadName, summaryLines,
@@ -128,7 +128,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
   const res: RunResult = { status: "success", fetched: 0, candidates: 0, inserted: 0, shown: 0, grouped: 0, errors: [] };
 
   const { data: sources, error: se } = await db.from("news_sources")
-    .select("id,name,feed_url,kind,tier,milan_filter,credibility,fetch_interval_minutes,last_fetched_at").eq("is_active", true);
+    .select("id,name,feed_url,kind,tier,milan_filter,credibility,house_reporter,fetch_interval_minutes,last_fetched_at").eq("is_active", true);
   if (se) throw new Error(`소스 조회 실패: ${se.message}`);
 
   // 1) 수집 (소스마다 수집 간격을 지킨다)
@@ -198,7 +198,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
   for (const raw of curated) {
     const c = todo[raw.id];
     if (!c) continue;
-    const k = sanitizeCurated(raw);
+    const k = withHouseReporter(sanitizeCurated(raw), c.source);
     const { credibility, tier } = credibilityOf(c.source, k, (reporters ?? []) as Reporter[]);
     const row = {
       source_id: c.source.id, title: c.item.title.slice(0, 500), url: c.item.url, url_hash: c.urlHash,
@@ -253,7 +253,7 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
   const [{ data: rows, error }, { data: sources }, { data: reporters }, { data: players }] = await Promise.all([
     db.from("news_articles").select("id,title,url,published_at,source_id").not("summary_ko", "is", null)
       .gte("published_at", hoursAgo(hours)).order("published_at", { ascending: false }),
-    db.from("news_sources").select("id,name,feed_url,kind,tier,milan_filter,credibility"),
+    db.from("news_sources").select("id,name,feed_url,kind,tier,milan_filter,credibility,house_reporter"),
     db.from("news_reporters").select("name,tier,aliases"),
     db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
@@ -280,7 +280,7 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
     for (const raw of out) {
       const b = batch[raw.id];
       if (!b) continue;
-      const k = sanitizeCurated(raw);
+      const k = withHouseReporter(sanitizeCurated(raw), b.source);
       if (!k.is_milan) continue;
       const { credibility } = credibilityOf(b.source, k, (reporters ?? []) as Reporter[]);
       const { error: ue } = await db.from("news_articles").update({

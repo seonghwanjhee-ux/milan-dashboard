@@ -4,7 +4,14 @@ import { XMLParser } from "npm:fast-xml-parser@5.11.2";
 export type Source = {
   id: number; name: string; feed_url: string; kind: "rss" | "youtube" | "official_html";
   tier: number | null; milan_filter: boolean; credibility: Credibility;
+  /** 자체 취재 기사의 기자 (예: MilanNews.it → Antonio Vitiello). 기사에 인용 출처가 없으면 이 기자로 본다 */
+  house_reporter?: string | null;
 };
+
+/** 인용 출처가 없는 자체 기사는 그 매체의 대표 기자 기사로 (다른 매체 발언을 옮긴 기사는 그 출처 그대로) */
+export function withHouseReporter<T extends { cited_reporter: string | null }>(k: T, source: Pick<Source, "house_reporter">): T {
+  return !k.cited_reporter && source.house_reporter ? { ...k, cited_reporter: source.house_reporter } : k;
+}
 export type Credibility = "official" | "reliable" | "rumor";
 /** body: 원문 페이지에서 뽑은 본문 (요약 재료로만 쓰고 저장하지 않음) */
 export type FeedItem = { title: string; url: string; publishedAt: string; description: string; body?: string };

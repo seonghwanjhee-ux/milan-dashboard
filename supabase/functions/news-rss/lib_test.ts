@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import {
+import { withHouseReporter,
   betterThan, credibilityOf, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed, parseOfficialList,
   formationLines, lineupSlots, matchSquadName, reporterTier, sanitizeCurated, summaryLines, type Curated, type Reporter,
 } from "./lib.ts";
@@ -156,4 +156,11 @@ Deno.test("sanitizeCurated: 결장 정보는 형식이 맞는 것만, 날짜는 
     { player: "Rabiot", kind: "transfer" as "injury", status: "out", reason: "x", return_date: null },
   ] });
   assertEquals(k.absences?.map((a) => [a.player, a.return_date]), [["Gabbia", "2027-01-10"], ["Leão", null]]);
+});
+
+Deno.test("자체 기사는 매체 대표 기자로, 인용 출처가 있으면 그대로", () => {
+  const src = { house_reporter: "Antonio Vitiello" };
+  assertEquals(withHouseReporter({ cited_reporter: null }, src).cited_reporter, "Antonio Vitiello");
+  assertEquals(withHouseReporter({ cited_reporter: "Bild" }, src).cited_reporter, "Bild");
+  assertEquals(withHouseReporter({ cited_reporter: null }, { house_reporter: null }).cited_reporter, null);
 });
