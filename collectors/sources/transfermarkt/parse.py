@@ -65,8 +65,15 @@ def absence_kind(reason: str) -> str:
 
 # --- 표 공통 ---------------------------------------------------------------
 
+try:  # lxml이 빠르지만, 아이폰(a-Shell)처럼 설치가 안 되는 곳에서는 파이썬 내장 파서로 (테스트 전부 통과 확인)
+    import lxml  # noqa: F401
+    _PARSER = "lxml"
+except ImportError:
+    _PARSER = "html.parser"
+
+
 def _soup(html: str) -> BeautifulSoup:
-    return BeautifulSoup(html, "lxml")
+    return BeautifulSoup(html, _PARSER)
 
 
 def _header_index(table: Tag, required: list[str]) -> dict[str, int]:
