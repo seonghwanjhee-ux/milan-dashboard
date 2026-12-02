@@ -358,7 +358,10 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
 필드 규칙:
 - is_milan: AC밀란 1군(남자팀)에 관한 기사면 true. 인테르(Inter Milan) 기사, 밀란이 스치듯 언급만 된 기사는 false.
 - summary_ko: 한국 팬이 원문을 안 읽어도 내용을 알 수 있는 한국어 요약. 줄바꿈으로 구분한 정확히 3줄, 한 줄은 한 문장(40~80자).
-  1줄: 무슨 일인지 핵심 사실 (누가, 무엇을, 언제).
+  1줄: 이 기사가 "새로" 전하는 핵심 사실 (누가, 무엇을, 언제).
+    이미 알려진 일을 새 소식처럼 첫 줄에 쓰지 않는다: 아래 "최근 48시간 story_key"에 이미 있는 사건(예: club:krosche-appointment = 크뢰셰 선임)은
+    이미 보도된 것이다. 기사가 그 사건으로 시작하더라도 1줄에 다시 쓰지 말고, 이번 기사에서 처음 나온 내용으로 1줄을 시작한다.
+    후속·분석·인터뷰 기사면 1줄에는 이번 기사에서 새로 나온 내용(역할, 계획, 요구, 발언, 다음 단계)을 쓰고, 배경은 필요할 때 3줄에 짧게.
   2줄: 기사에 나온 구체적 정보 — 이름, 금액, 계약 기간, 부상 부위와 복귀 시점, 예상 라인업·포메이션, 발언의 요지, 협상 단계 등 숫자와 고유명사를 넣는다.
   3줄: 맥락이나 영향, 다음 일정 (기사에 있는 범위에서).
   독자는 한국 팬이므로 "국내"라는 말 대신 "이탈리아"처럼 나라를 밝힌다.
@@ -371,13 +374,15 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   뜻이 있는 영어·이탈리아어 단어는 소리 나는 대로 옮기지 말고 뜻을 번역한다. 예) five changes → 선발 5자리 변경, turnover → 로테이션, back three → 스리백, clean sheet → 무실점. 뜻을 모르는 단어는 문장에 넣지 않는다.
 - topics: transfer(이적·계약), injury(부상·징계), match(경기·라인업·결과), interview(인터뷰·발언), official(구단 공식 발표), other 중 해당하는 것.
 - cited_reporter: 기사가 정보의 원래 출처로 밝힌 기자·매체 이름(예: "Di Marzio", "Sky Sport", "Gazzetta", "Romano"). 기사를 쓴 기자 본인이나 기사를 실은 매체 이름은 넣지 않는다. 원래 출처가 없으면 null.
-- is_official_announcement: 구단 공식 발표·성명을 전하는 기사면 true.
+- is_official_announcement: 구단이 공식 발표·성명을 "이 기사에서 처음" 전할 때만 true (발표문 자체, 발표 당일 속보).
+  이미 발표된 일을 다시 언급하는 후속·분석·인터뷰·배경 기사는 false. 예) "선임 공식 발표" 기사 = true, "선임된 그가 맡을 역할·과제" 기사 = false.
 - is_speculation: 이적설·관심·협상 등 확정되지 않은 소식이면 true.
 - importance: 1~5. 5=공식 영입·방출·감독 교체·장기 부상, 4=확정에 가까운 유력 보도·주요 경기 결과, 3=일반 소식·라인업·인터뷰, 2=사소한 소식, 1=클릭 유도·의견 글.
 - story_key: "같은 내용"을 전하는 기사끼리만 묶기 위한 영문 소문자 키 "종류:대상". 같은 경기나 같은 선수를 다뤄도 내용 종류가 다르면 다른 키다.
   종류: transfer(특정 선수 이적설·협상), contract(재계약), injury(특정 선수 부상·복귀), lineup(예상·발표 라인업), preview(경기 전망·분석), result(경기 결과·평점), interview(특정 인물 발언, 대상=인물), club(구단 운영·재정·감독 거취), other.
   예: "transfer:endrick", "injury:modric", "lineup:olympiacos-milan", "preview:olympiacos-milan", "result:olympiacos-milan", "interview:jashari", "club:cardinale-budget".
   아래 최근 키 중 "같은 내용"이 있을 때만 그 키를 그대로 쓴다. 애매하면 새 키를 만든다.
+  발표 뒤의 후속 기사(그 사람의 역할·계획·첫 업무·인터뷰)는 발표 기사와 다른 키다. 예) 발표 "club:krosche-appointment", 후속 "club:krosche-plans", 발언 "interview:krosche".
 - lineup: 기사에 AC밀란의 예상 선발(또는 발표된 선발) 11명이 모두 나올 때만 채우고, 아니면 null. 상대 팀 라인업은 넣지 않는다.
   formation: "4-2-3-1"처럼 숫자와 하이픈. 기사에 포메이션이 없으면 선수 배치로 판단한다.
   players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.
