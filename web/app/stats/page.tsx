@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getLeaguePace, getLineups, getMatches, getMatchOverview, getScorers, getSeasonEvents, getSeasonPlayerMatches, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SeasonStats, type SquadPlayer, type Team } from "@/lib/data";
+import { getLeaguePace, getLineups, getMatches, getMatchOverview, getScorers, getSeasonEvents, getSeasonPlayerMatches, getMediaRatings, getSeason, getSquad, getStandings, getTeams, MILAN_FD_ID, type Scorer, type SeasonStats, type SquadPlayer, type Team } from "@/lib/data";
 import { num, plainDate } from "@/lib/format";
 import { TeamCrest } from "@/components/brand";
 import { PaceChart } from "@/components/charts/pace-chart";
@@ -9,6 +9,7 @@ import { ScopeChip } from "@/components/scope-chip";
 import { XgPanel } from "@/components/home/tabellone";
 import { TeamMetrics } from "@/components/metrics/team";
 import { AgeMinutesScatter, PlayerImpactTable, SalaryValue } from "@/components/metrics/player";
+import { MediaRatingRank } from "@/components/match/media-ratings";
 import { Card, Container, Empty, SectionLabel } from "@/components/ui";
 
 export const metadata: Metadata = { title: "통계" };
@@ -21,6 +22,8 @@ export default async function StatsPage() {
     getScorers(season), getStandings(season), getLeaguePace(season), getTeams(), getSquad(season), getMatches(season), getMatchOverview(season),
     getSeasonEvents(season), getSeasonPlayerMatches(season), getLineups(season), getLeaguePace(season - 1),
   ]);
+  const media = await getMediaRatings(season);
+  const nameOf = Object.fromEntries(squad.map((p) => [p.id, p.name_ko ?? p.name])) as Record<number, string>;
 
   // 리그 득점·도움·공격포인트 순위 (football-data 상위 50명 기준)
   const rows = scorers.rows.map((s) => ({ ...s, assists: s.assists ?? 0, ga: s.goals + (s.assists ?? 0) }));
@@ -110,6 +113,15 @@ export default async function StatsPage() {
       <section className="flex flex-col gap-[18px]">
         <SectionLabel title="GIOCATORI" ko="선수 지표" scope={<ScopeToggle />} sub="출전 시 팀 성적 · 나이와 출전시간 · 연봉 대비" />
         <PlayerImpactTable squad={squad} matches={matches} pms={pms} events={events} />
+        <Card title="언론 평점 순위" scope={<ScopeToggle />} action={<span className="text-xs text-muted">시즌 평균 · 3경기 이상</span>}>
+          {(["SA", "ALL"] as const).map((sc) => (
+            <div key={sc} className={sc === "SA" ? "scope-sa" : "scope-all"}>
+              <MediaRatingRank ratings={media} names={nameOf}
+                matchIds={new Set(matches.filter((m) => sc === "ALL" || m.competition_code === "SA").map((m) => m.id))} />
+            </div>
+          ))}
+          <p className="mt-2 text-xs text-muted">가제타·코리에레 델로 스포르트·투토스포르트 등 기사 속 평점의 경기별 평균</p>
+        </Card>
         <div className="grid gap-4 lg:grid-cols-2">
           <AgeMinutesScatter squad={squad} />
           <SalaryValue squad={squad} />

@@ -47,7 +47,7 @@ type Candidate = { source: Source; item: FeedItem; urlHash: string };
 
 export type RunResult = {
   status: "success" | "partial" | "failed";
-  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number; lineups?: number; absences?: number;
+  fetched: number; candidates: number; bodies?: number; inserted: number; shown: number; grouped: number; lineups?: number; absences?: number; ratings?: number; stats?: number;
   errors: string[];
 };
 
@@ -238,6 +238,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     if (k.lineup) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
       source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
     if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: row.published_at, url: row.url }, k.absences, players ?? [], absenceTrusted(k));
+    if ((k.ratings?.length || k.stats?.length) && credibility !== "rumor") await saveMatchNumbers(db, res, { id: ins.id, published_at: row.published_at, url: row.url }, k, players ?? []);
     const ids = mentionedPlayers(c.item, players ?? []);
     if (ids.length) await db.from("news_article_players").insert(ids.map((player_id) => ({ article_id: ins.id, player_id })));
   }
@@ -248,11 +249,11 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
  * 이미 저장된 밀란 기사를 원문 본문으로 다시 요약한다 (요약 방식을 바꾼 뒤 한 번 돌리는 용도).
  * 같은 소식 묶기(story_key, is_primary)는 그대로 두고 요약·주제·인용 기자·중요도·신뢰도만 고친다.
  */
-export async function resummarize(db: SupabaseClient, geminiKey: string, hours = 72): Promise<RunResult> {
+export async function resummarize(db: SupabaseClient, geminiKey: string, hours = 72, skip = 0): Promise<RunResult> {
   const res: RunResult = { status: "success", fetched: 0, candidates: 0, inserted: 0, shown: 0, grouped: 0, errors: [] };
   const [{ data: rows, error }, { data: sources }, { data: reporters }, { data: players }] = await Promise.all([
     db.from("news_articles").select("id,title,url,published_at,source_id").not("summary_ko", "is", null)
-      .gte("published_at", hoursAgo(hours)).order("published_at", { ascending: false }),
+      .gte("published_at", hoursAgo(hours)).lt("published_at", hoursAgo(skip)).order("published_at", { ascending: false }),
     db.from("news_sources").select("id,name,feed_url,kind,tier,milan_filter,credibility,house_reporter"),
     db.from("news_reporters").select("name,tier,aliases"),
     db.from("players").select("id,name,shirt_number").eq("in_squad", true),
@@ -291,6 +292,7 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
       if (k.lineup) await saveLineup(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url,
         source: sourceLabel(k.cited_reporter, b.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
       if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: b.item.publishedAt, url: b.item.url }, k.absences, players ?? [], absenceTrusted(k));
+      if ((k.ratings?.length || k.stats?.length) && credibility !== "rumor") await saveMatchNumbers(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url }, k, players ?? []);
     }
   }
   return finish(res);
@@ -308,6 +310,40 @@ function sourceLabel(reporter: string | null, source: string): string {
  * - 구단 공식 발표(official): 실제 선발(actual)로 저장. Transfermarkt 실제 선발(선수 위치까지 있음)이 있으면 그대로 둔다.
  * 이미 끝난 경기는 건드리지 않는다.
  */
+/**
+ * 기사 속 언론 평점·기록 수치 저장. 경기는 기사 시각 기준 4일 안에 킥오프한 가장 최근 밀란 경기.
+ * 평점은 (경기, 매체, 선수)마다 최신 값으로 덮고, 수치는 기사 단위로 지우고 다시 넣는다(다시 요약해도 중복 없음).
+ */
+async function saveMatchNumbers(
+  db: SupabaseClient, res: RunResult, article: { id: number; published_at: string; url: string }, k: Curated,
+  players: { id: number; name: string }[],
+): Promise<void> {
+  const until = new Date(article.published_at);
+  const from = new Date(until.getTime() - 4 * 86_400_000);
+  const { data: m } = await db.from("matches").select("id").lte("kickoff_at", until.toISOString()).gte("kickoff_at", from.toISOString())
+    .order("kickoff_at", { ascending: false }).limit(1).maybeSingle();
+  const matchId = (m as { id: number } | null)?.id ?? null;
+  const now = new Date().toISOString();
+  if (matchId && k.ratings?.length) {
+    const rows = k.ratings.map((r) => ({
+      match_id: matchId, outlet: r.outlet, player_name: r.player, player_id: matchSquadName(r.player, players),
+      score: r.score, article_id: article.id, source_url: article.url, updated_at: now,
+    }));
+    const { error } = await db.from("media_ratings").upsert(rows, { onConflict: "match_id,outlet,player_name" });
+    if (error) res.errors.push(`평점 저장 실패: ${error.message}`); else res.ratings = (res.ratings ?? 0) + rows.length;
+  }
+  if (k.stats?.length) {
+    await db.from("article_stats").delete().eq("article_id", article.id);
+    const rows = k.stats.filter((x) => x.period === "season" || matchId).map((x) => ({
+      match_id: x.period === "last_match" ? matchId : null, scope: x.scope,
+      player_id: x.player ? matchSquadName(x.player, players) : null, player_name: x.player,
+      label: x.label_ko, value: x.value, article_id: article.id, source_url: article.url,
+    }));
+    const { error } = await db.from("article_stats").insert(rows);
+    if (error) res.errors.push(`기록 저장 실패: ${error.message}`); else res.stats = (res.stats ?? 0) + rows.length;
+  }
+}
+
 async function saveLineup(
   db: SupabaseClient, res: RunResult,
   article: { id: number; published_at: string; url: string; source: string },

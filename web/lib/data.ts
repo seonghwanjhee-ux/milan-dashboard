@@ -660,3 +660,24 @@ export async function getSeasonPlayerMatches(season: number): Promise<SeasonPlay
     .select("player_id,match_id,participation,started,minutes,sub_on_minute,sub_off_minute,matches!inner(season)")
     .eq("matches.season", season), "시즌 선수 경기 기록") as unknown as SeasonPlayerMatch[];
 }
+
+/** 언론 평점 (기사에서 추출, 매체별 선수 경기 평점) */
+export type MediaRating = { match_id: number; outlet: string; player_name: string; player_id: number | null; score: number; source_url: string | null };
+
+export async function getMediaRatings(season: number): Promise<MediaRating[]> {
+  "use cache";
+  cacheLife("minutes");
+  const rows = must(await supabase.from("media_ratings")
+    .select("match_id,outlet,player_name,player_id,score,source_url,matches!inner(season)").eq("matches.season", season), "언론 평점") as unknown as MediaRating[];
+  return rows.map((r) => ({ ...r, score: Number(r.score) }));
+}
+
+/** 기사 속 기록 (뛴 거리·xG 등, 기사에서 추출) */
+export type ArticleStat = { match_id: number | null; scope: "team" | "player"; player_id: number | null; player_name: string | null; label: string; value: string; source_url: string | null };
+
+export async function getMatchArticleStats(matchId: number): Promise<ArticleStat[]> {
+  "use cache";
+  cacheLife("minutes");
+  return must(await supabase.from("article_stats").select("match_id,scope,player_id,player_name,label,value,source_url")
+    .eq("match_id", matchId).order("id"), "기사 속 기록") as ArticleStat[];
+}

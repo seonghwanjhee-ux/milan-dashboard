@@ -164,3 +164,14 @@ Deno.test("자체 기사는 매체 대표 기자로, 인용 출처가 있으면 
   assertEquals(withHouseReporter({ cited_reporter: "Bild" }, src).cited_reporter, "Bild");
   assertEquals(withHouseReporter({ cited_reporter: null }, { house_reporter: null }).cited_reporter, null);
 });
+
+Deno.test("평점·기록 정리: 매체 이름 통일, 점수 0.5 단위, 상대 기록·빈 값 제외", () => {
+  const c = sanitizeCurated({
+    id: 1, is_milan: true, summary_ko: "a", topics: [], cited_reporter: null, is_official_announcement: false, is_speculation: false,
+    importance: 3, story_key: "result:x",
+    ratings: [{ outlet: "GdS", player: "Pulisic", score: 7.25 }, { outlet: "Corriere dello Sport", player: "", score: 6 }, { outlet: "Tuttosport", player: "Maignan", score: 11 }],
+    stats: [{ scope: "team", player: "x", label_ko: "뛴 거리", value: "112.4km", period: "last_match" }, { scope: "player", player: "Rabiot", label_ko: "", value: "3", period: "season" }],
+  } as Curated);
+  assertEquals(c.ratings, [{ outlet: "Gazzetta dello Sport", player: "Pulisic", score: 7.5 }]);
+  assertEquals(c.stats, [{ scope: "team", player: null, label_ko: "뛴 거리", value: "112.4km", period: "last_match" }]);
+});

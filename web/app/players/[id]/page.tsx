@@ -2,10 +2,11 @@ import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { getFx, getMatches, getPlayer, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
+import { getFx, getMatches, getMediaRatings, getPlayer, getSeason, getSeasonEvents, getSeasonPlayerMatches, getSquadIds, sumStats, type Fx, type PlayerDetail } from "@/lib/data";
 import { PlayerMetricsCard } from "@/components/metrics/player";
 import { CommentBadge } from "@/components/community/comment-badge";
 import { PlayerFanRatings } from "@/components/community/ratings";
+import { PlayerMediaRatings } from "@/components/match/media-ratings";
 import { ThreadView } from "@/components/community/thread";
 import { COMP_COLOR, sortComps } from "@/lib/competitions";
 import { age, euro, krwEok, num, plainDate, weeklyGbp } from "@/lib/format";
@@ -49,7 +50,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
   const byComp = sortComps(seasonStats.map((s) => s.competition_code))
     .map((code) => seasonStats.find((s) => s.competition_code === code)!);
   const total = sumStats(seasonStats);
-  const [matches, events, pms] = await Promise.all([getMatches(season), getSeasonEvents(season), getSeasonPlayerMatches(season)]);
+  const [matches, events, pms, media] = await Promise.all([getMatches(season), getSeasonEvents(season), getSeasonPlayerMatches(season), getMediaRatings(season)]);
   const xg = p.player_season_xg.find((s) => s.season === season && s.competition_code === "SA");
   const warnings = yellowWarnings(Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])));
   const current = p.absences.find((a) => a.is_current);
@@ -194,8 +195,12 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
         {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없습니다" />}
       </Card>
 
-      <Card title="팬 평점" action={<span className="text-xs text-muted">경기 후 경기 상세에서</span>}>
-        <PlayerFanRatings playerId={p.id} />
+      <Card title="평점" action={<span className="text-xs text-muted">언론: 기사에서 자동 추출 · 팬: 경기 상세에서</span>}>
+        <div className="flex flex-col gap-4">
+          <div><p className="mb-1.5 text-xs font-semibold text-muted">언론 평점 (경기별 매체 평균)</p>
+            <PlayerMediaRatings ratings={media.filter((r) => r.player_id === p.id)} matches={matches} /></div>
+          <div><p className="mb-1.5 text-xs font-semibold text-muted">팬 평점</p><PlayerFanRatings playerId={p.id} /></div>
+        </div>
       </Card>
 
       <PlayerMetricsCard player={{ id: p.id, name: p.name, name_ko: p.name_ko, total, statsByComp: Object.fromEntries(seasonStats.map((s) => [s.competition_code, s])) }}

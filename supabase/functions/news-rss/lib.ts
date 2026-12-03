@@ -32,7 +32,28 @@ export type Curated = {
   lineup?: { formation: string; players: string[]; is_official?: boolean } | null;
   /** 기사에 사실로 나온 밀란 선수 부상·징계·복귀 */
   absences?: NewsAbsence[] | null;
+  /** 언론 평점 (pagelle): 매체별 밀란 선수 경기 평점 */
+  ratings?: NewsRating[] | null;
+  /** 기사에 사실로 나온 숫자 기록 (뛴 거리, 점유율, 옵타 기록 등) */
+  stats?: NewsStat[] | null;
 };
+
+export type NewsRating = { outlet: string; player: string; score: number };
+export type NewsStat = { scope: "team" | "player"; player: string | null; label_ko: string; value: string; period: "last_match" | "season" };
+
+/** 매체 이름 표기 통일 (같은 신문이 여러 이름으로 나와서) */
+export function normalizeOutlet(name: string): string {
+  const n = name.toLowerCase();
+  if (n.includes("gazzetta") || n === "gds") return "Gazzetta dello Sport";
+  if (n.includes("corriere dello sport") || n === "cds" || n.includes("corsport")) return "Corriere dello Sport";
+  if (n.includes("tuttosport")) return "Tuttosport";
+  if (n.includes("corriere della sera")) return "Corriere della Sera";
+  if (n.includes("milannews")) return "MilanNews.it";
+  if (n.includes("sempremilan")) return "SempreMilan";
+  if (n.includes("calciomercato.com")) return "Calciomercato.com";
+  if (n.includes("football italia")) return "Football Italia";
+  return name.trim().slice(0, 40);
+}
 
 export type NewsAbsence = { player: string; kind: "injury" | "suspension"; status: "out" | "back"; reason: string; return_date: string | null };
 
@@ -276,6 +297,13 @@ export function sanitizeCurated(c: Curated): Curated {
       ? { formation: (c.lineup.formation.match(/\d+(-\d+)+/) ?? [c.lineup.formation])[0], players: c.lineup.players.map((p) => p.trim()),
           is_official: c.lineup.is_official === true }
       : null,
+    ratings: (c.ratings ?? []).filter((r) => r && r.player?.trim() && r.outlet?.trim() && Number(r.score) >= 1 && Number(r.score) <= 10)
+      .slice(0, 40).map((r) => ({ outlet: normalizeOutlet(r.outlet), player: r.player.trim(), score: Math.round(Number(r.score) * 2) / 2 })),
+    stats: (c.stats ?? []).filter((x) => x && x.label_ko?.trim() && x.value?.trim() && ["team", "player"].includes(x.scope))
+      .slice(0, 8).map((x) => ({
+        scope: x.scope, player: x.scope === "player" ? x.player?.trim() || null : null,
+        label_ko: x.label_ko.trim().slice(0, 40), value: x.value.trim().slice(0, 40), period: x.period === "season" ? "season" : "last_match",
+      })),
     absences: (c.absences ?? []).filter((a) => a && a.player?.trim() && ["injury", "suspension"].includes(a.kind) && ["out", "back"].includes(a.status))
       .slice(0, 8).map((a) => ({
         player: a.player.trim(), kind: a.kind, status: a.status, reason: (a.reason || "unknown").trim().slice(0, 80),
@@ -314,6 +342,25 @@ export const CURATION_SCHEMA = {
         type: "object", nullable: true,
         properties: { formation: { type: "string" }, players: { type: "array", items: { type: "string" } }, is_official: { type: "boolean" } },
         required: ["formation", "players", "is_official"],
+      },
+      ratings: {
+        type: "array", nullable: true,
+        items: {
+          type: "object",
+          properties: { outlet: { type: "string" }, player: { type: "string" }, score: { type: "number" } },
+          required: ["outlet", "player", "score"],
+        },
+      },
+      stats: {
+        type: "array", nullable: true,
+        items: {
+          type: "object",
+          properties: {
+            scope: { type: "string", enum: ["team", "player"] }, player: { type: "string", nullable: true },
+            label_ko: { type: "string" }, value: { type: "string" }, period: { type: "string", enum: ["last_match", "season"] },
+          },
+          required: ["scope", "player", "label_ko", "value", "period"],
+        },
       },
       absences: {
         type: "array", nullable: true,
@@ -387,6 +434,15 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   formation: "4-2-3-1"처럼 숫자와 하이픈. 기사에 포메이션이 없으면 선수 배치로 판단한다.
   players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.
   is_official: 구단이 경기 직전 발표한 실제 선발 명단이면 true, 기자의 예상이면 false.
+- ratings: 기사에 AC밀란 선수의 "경기 평점"(pagelle, voti, player ratings — 보통 4~10점, 0.5 단위)이 나오면 모두 넣는다. 없으면 빈 배열.
+  outlet: 평점을 매긴 매체. "신문 평점 모음" 기사면 각 신문 이름(Gazzetta dello Sport, Corriere dello Sport, Tuttosport 등), 기사 자체가 매긴 평점이면 그 기사를 실은 매체 이름.
+  player: 원문 철자의 성. 감독·상대 팀 선수·"s.v."(평가 없음)는 넣지 않는다. score: 숫자 (6.5처럼).
+- stats: 기사에 "사실"로 나온 숫자 기록만, 최대 8개. 없으면 빈 배열.
+  예) 팀 뛴 거리 112.4km, 스프린트 횟수, 점유율 58%, 슈팅 15개, 패스 성공률 89%, 선수 뛴 거리·최고 속도, 옵타 기록("원정 4연승, 2025년 4월 이후 처음"), 시즌 득점 수.
+  scope: team(AC밀란 팀) 또는 player(AC밀란 선수, player에 원문 철자 성). label_ko: 한국어 짧은 이름(15자 이하, 예: "뛴 거리", "원정 연승"). value: 숫자와 단위 또는 아주 짧은 표현(20자 이하, 예: "112.4km", "4연승 (2025년 4월 이후 처음)").
+  period: 지난 경기 기록이면 last_match, 시즌 누적이면 season. 상대 팀 기록, 이적료·연봉·계약, 예측·추정 숫자는 넣지 않는다.
+  사이트에 이미 있는 기록은 넣지 않는다: 승·무·패 수, 순위, 승점, 득점·실점 합계, 선수 골·도움·출장 수, 연승·무패 같은 결과 집계(옵타가 "몇 년 만에 처음"처럼 의미를 붙인 경우만 예외).
+  넣을 것은 결과표에 없는 내용 위주: 뛴 거리·스프린트·최고 속도, 기대 득점(xG), 빅 찬스, 패스 성공률, 키 패스, 경합·태클 승률, 선방 수 등.
 - absences: 기사에 AC밀란 1군 선수의 부상·징계가 "사실"로 나올 때만 채운다 (없으면 빈 배열). 의심·가능성·루머("doubt", "could miss", "fitness test")는 넣지 않는다.
   player: 원문 철자의 성. kind: injury(부상·질병) 또는 suspension(징계·경고 누적).
   status: out(지금 못 뛰는 상태로 확인됨) 또는 back(부상에서 돌아와 팀 훈련 복귀·명단 복귀가 확인됨).

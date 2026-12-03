@@ -37,7 +37,8 @@ Deno.serve(async (req) => {
     const params = new URL(req.url).searchParams;
     const r = params.get("resummarize") === "1"
       // 요약 방식을 바꾼 뒤 저장된 기사 다시 요약 (기본 72시간, ?hours=로 최대 2주)
-      ? await resummarize(db, gemini, Math.min(336, Math.max(1, Number(params.get("hours")) || 72)))
+      // ?skip=N: 최근 N시간은 건너뛰고 그 이전만 (지난 기사를 구간별로 나눠 처리해 함수 자원 한도를 넘지 않게)
+      ? await resummarize(db, gemini, Math.min(336, Math.max(1, Number(params.get("hours")) || 72)), Math.max(0, Number(params.get("skip")) || 0))
       : await runNews(db, gemini, { force: params.get("force") === "1" });
     status = r.status;
     items = r.inserted;

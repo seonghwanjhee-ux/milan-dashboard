@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
-  getLineups, getMatchDetail, getMatchIds, getTeams, MILAN_FD_ID,
+  getLineups, getMatchArticleStats, getMatchDetail, getMatchIds, getMediaRatings, getSquad, getTeams, MILAN_FD_ID,
+  type ArticleStat, type MediaRating,
   type Lineup, type MatchDetail, type MatchEvent, type MatchPlayerRow, type Team, type TeamStats,
 } from "@/lib/data";
 import { eventMinutes, SubImpact, Timeline } from "@/components/match/report";
 import { MatchTalk } from "@/components/community/match-talk";
+import { ArticleStatsList, MediaRatingsTable } from "@/components/match/media-ratings";
 import { FanRatings } from "@/components/community/ratings";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
@@ -35,10 +37,14 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   if (!Number.isInteger(matchId)) notFound();
   const detail = await getMatchDetail(matchId);
   if (!detail) notFound();
-  const [lineups, teams] = await Promise.all([getLineups(detail.match.season), getTeams()]);
+  const [lineups, teams, ratings, stats, squad] = await Promise.all([
+    getLineups(detail.match.season), getTeams(), getMediaRatings(detail.match.season), getMatchArticleStats(matchId), getSquad(detail.match.season),
+  ]);
+  const media = { ratings: ratings.filter((r) => r.match_id === matchId), stats,
+    names: Object.fromEntries(squad.map((p) => [p.id, p.name_ko ?? p.name])) as Record<number, string> };
   const lineup = lineups.find((l) => l.match_id === matchId && l.kind === "actual")
     ?? lineups.find((l) => l.match_id === matchId && l.kind === "predicted") ?? null;
-  return <MatchView detail={detail} lineup={lineup} teams={teams} />;
+  return <MatchView detail={detail} lineup={lineup} teams={teams} media={media} />;
 }
 
 const STAT_ROWS: { key: keyof TeamStats; label: string; unit?: string }[] = [
@@ -60,7 +66,10 @@ function withShotsOn(stats: TeamStats | null, m: { milan_goals: number | null; o
   return { ...stats, shots_on: [m.milan_goals - og("milan") + stats.saves[1], m.opponent_goals - og("opponent") + stats.saves[0]] };
 }
 
-async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineup: Lineup | null; teams: Record<number, Team> }) {
+async function MatchView({ detail, lineup, teams, media }: {
+  detail: MatchDetail; lineup: Lineup | null; teams: Record<number, Team>;
+  media: { ratings: MediaRating[]; stats: ArticleStat[]; names: Record<number, string> };
+}) {
   "use cache";
   cacheLife("minutes");
   const { match: m, players, events } = detail;
@@ -128,6 +137,21 @@ async function MatchView({ detail, lineup, teams }: { detail: MatchDetail; lineu
             id: r.player_id, name: r.player?.name_ko ?? r.player?.name ?? String(r.player_id), shirt: r.player?.shirt_number ?? null,
           }))} />
         </Card>
+        </div>
+      )}
+
+      {finished && (media.ratings.length > 0 || media.stats.length > 0) && (
+        <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
+          {media.ratings.length > 0 && (
+            <Card title="언론 평점" action={<span className="text-xs text-muted">기사에서 자동 추출 · 매체명 누르면 원문</span>}>
+              <MediaRatingsTable ratings={media.ratings} names={media.names} />
+            </Card>
+          )}
+          {media.stats.length > 0 && (
+            <Card title="기사 속 기록" action={<span className="text-xs text-muted">결과표에 없는 수치 · ↗ 원문</span>}>
+              <ArticleStatsList stats={media.stats} names={media.names} />
+            </Card>
+          )}
         </div>
       )}
 
