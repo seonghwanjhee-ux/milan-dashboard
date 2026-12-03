@@ -41,6 +41,18 @@ export type Curated = {
 export type NewsRating = { outlet: string; player: string; score: number };
 export type NewsStat = { scope: "team" | "player"; player: string | null; label_ko: string; value: string; period: "last_match" | "season" };
 
+/**
+ * 사이트에 이미 있는 집계(승·무·패, 골·도움 수, 연승, 득실 합계 등)는 버린다 — 모델이 규칙을 자주 어겨서 코드로 거른다.
+ * 남기는 것: 결과표에 없는 수치(뛴 거리·xG·패스·경합…), 또는 "처음/최다/이후"처럼 의미를 붙인 기록.
+ */
+const USEFUL_STAT = /분당|거리|km|스프린트|속도|기대|xg|빅 ?찬스|패스|크로스|경합|태클|선방|드리블|압박|가로채|볼 ?회수|터치|처음|최초|최다|최소|이후|만에|역대/i;
+const OBVIOUS_STAT = /득점|도움|골|승리|승$|승점|무승부|무$|패배|패$|실점|연승|무패|순위|경기 수|출전|출장/;
+export function usefulStat(x: { label_ko: string; value: string }): boolean {
+  const t = `${x.label_ko} ${x.value}`;
+  if (USEFUL_STAT.test(t)) return true;
+  return !OBVIOUS_STAT.test(x.label_ko);
+}
+
 /** 매체 이름 표기 통일 (같은 신문이 여러 이름으로 나와서) */
 export function normalizeOutlet(name: string): string {
   const n = name.toLowerCase();
@@ -299,7 +311,7 @@ export function sanitizeCurated(c: Curated): Curated {
       : null,
     ratings: (c.ratings ?? []).filter((r) => r && r.player?.trim() && r.outlet?.trim() && Number(r.score) >= 1 && Number(r.score) <= 10)
       .slice(0, 40).map((r) => ({ outlet: normalizeOutlet(r.outlet), player: r.player.trim(), score: Math.round(Number(r.score) * 2) / 2 })),
-    stats: (c.stats ?? []).filter((x) => x && x.label_ko?.trim() && x.value?.trim() && ["team", "player"].includes(x.scope))
+    stats: (c.stats ?? []).filter((x) => x && x.label_ko?.trim() && x.value?.trim() && ["team", "player"].includes(x.scope) && usefulStat(x))
       .slice(0, 8).map((x) => ({
         scope: x.scope, player: x.scope === "player" ? x.player?.trim() || null : null,
         label_ko: x.label_ko.trim().slice(0, 40), value: x.value.trim().slice(0, 40), period: x.period === "season" ? "season" : "last_match",
@@ -434,6 +446,7 @@ export function buildPrompt(items: { id: number; source: string; item: FeedItem 
   formation: "4-2-3-1"처럼 숫자와 하이픈. 기사에 포메이션이 없으면 선수 배치로 판단한다.
   players: 정확히 11명, 원문 철자의 성(예: "Maignan", "De Winter", "Pavlović"). 골키퍼 → 수비 → 미드필드 → 공격 순서이고, 같은 줄 안에서는 기사에 적힌 순서(이탈리아 기사는 보통 오른쪽에서 왼쪽)를 지킨다.
   is_official: 구단이 경기 직전 발표한 실제 선발 명단이면 true, 기자의 예상이면 false.
+  1군(남자팀) 경기만. 프리마베라(U19)·밀란 푸투로(U23)·여자팀·유스 경기 라인업은 lineup에 넣지 않는다(null).
 - ratings: 기사에 AC밀란 선수의 "경기 평점"(pagelle, voti, player ratings — 보통 4~10점, 0.5 단위)이 나오면 모두 넣는다. 없으면 빈 배열.
   outlet: 평점을 매긴 매체. "신문 평점 모음" 기사면 각 신문 이름(Gazzetta dello Sport, Corriere dello Sport, Tuttosport 등), 기사 자체가 매긴 평점이면 그 기사를 실은 매체 이름.
   player: 원문 철자의 성. 감독·상대 팀 선수·"s.v."(평가 없음)는 넣지 않는다. score: 숫자 (6.5처럼).

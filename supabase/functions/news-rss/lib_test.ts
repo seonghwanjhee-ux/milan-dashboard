@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { withHouseReporter,
+import { usefulStat, withHouseReporter,
   betterThan, credibilityOf, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed, parseOfficialList,
   formationLines, lineupSlots, matchSquadName, reporterTier, sanitizeCurated, summaryLines, type Curated, type Reporter,
 } from "./lib.ts";
@@ -174,4 +174,15 @@ Deno.test("평점·기록 정리: 매체 이름 통일, 점수 0.5 단위, 상�
   } as Curated);
   assertEquals(c.ratings, [{ outlet: "Gazzetta dello Sport", player: "Pulisic", score: 7.5 }]);
   assertEquals(c.stats, [{ scope: "team", player: null, label_ko: "뛴 거리", value: "112.4km", period: "last_match" }]);
+});
+
+Deno.test("기록 거르기: 이미 있는 집계는 버리고, 새 수치·의미 붙은 기록은 남김", () => {
+  assertEquals(usefulStat({ label_ko: "시즌 승리", value: "11승" }), false);
+  assertEquals(usefulStat({ label_ko: "시즌 득점", value: "6골" }), false);
+  assertEquals(usefulStat({ label_ko: "리그 연승", value: "4연승" }), false);
+  assertEquals(usefulStat({ label_ko: "원정 연승", value: "4연승 (2025년 4월 이후 처음)" }), true);
+  assertEquals(usefulStat({ label_ko: "뛴 거리", value: "112.4km" }), true);
+  assertEquals(usefulStat({ label_ko: "기대 득점", value: "1.11" }), true);
+  assertEquals(usefulStat({ label_ko: "점유율", value: "52%" }), true);
+  assertEquals(usefulStat({ label_ko: "득점 빈도", value: "343분당 1골" }), true);
 });

@@ -235,7 +235,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     }
     res.inserted += 1;
     if (row.is_primary) res.shown += 1;
-    if (k.lineup) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
+    if (k.lineup && !NOT_FIRST_TEAM.test(c.item.title)) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
       source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
     if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: row.published_at, url: row.url }, k.absences, players ?? [], absenceTrusted(k));
     if ((k.ratings?.length || k.stats?.length) && credibility !== "rumor") await saveMatchNumbers(db, res, { id: ins.id, published_at: row.published_at, url: row.url }, k, players ?? []);
@@ -289,9 +289,7 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
         credibility, summarized_at: new Date().toISOString(),
       }).eq("id", b.id);
       if (ue) res.errors.push(ue.message); else res.inserted += 1;
-      if (k.lineup) await saveLineup(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url,
-        source: sourceLabel(k.cited_reporter, b.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
-      if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: b.item.publishedAt, url: b.item.url }, k.absences, players ?? [], absenceTrusted(k));
+      // 다시 요약에서는 라인업·결장을 건드리지 않는다: 지난 기사가 지금 상태(다음 경기 라인업, 이미 끝난 부상)를 되돌리기 때문
       if ((k.ratings?.length || k.stats?.length) && credibility !== "rumor") await saveMatchNumbers(db, res, { id: b.id, published_at: b.item.publishedAt, url: b.item.url }, k, players ?? []);
     }
   }
@@ -314,6 +312,9 @@ function sourceLabel(reporter: string | null, source: string): string {
  * 기사 속 언론 평점·기록 수치 저장. 경기는 기사 시각 기준 4일 안에 킥오프한 가장 최근 밀란 경기.
  * 평점은 (경기, 매체, 선수)마다 최신 값으로 덮고, 수치는 기사 단위로 지우고 다시 넣는다(다시 요약해도 중복 없음).
  */
+/** 1군이 아닌 경기 (제목에 보이면 라인업을 저장하지 않는다) */
+const NOT_FIRST_TEAM = /primavera|futuro|femminile|women|u-?19|u-?23|under\s?\d{2}|youth|giovanili/i;
+
 async function saveMatchNumbers(
   db: SupabaseClient, res: RunResult, article: { id: number; published_at: string; url: string }, k: Curated,
   players: { id: number; name: string }[],
