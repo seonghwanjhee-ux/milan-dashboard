@@ -44,7 +44,7 @@ export default async function MatchesPage() {
             <div className="flex flex-col gap-7">
               {sections.map((sec) => (
                 <section key={sec.title} className="flex flex-col gap-3">
-                  <h3 className="border-b border-line pb-1.5 font-han text-lg">{sec.title}</h3>
+                  <h3 className="border-b border-line pb-1.5 font-han text-lg font-extrabold">{sec.title}</h3>
                   {sec.groups.map(([month, list]) => (
                     <div key={month || sec.title}>
                       {month && <h4 className="mb-2 font-label text-[15px] font-semibold text-muted">{month}</h4>}

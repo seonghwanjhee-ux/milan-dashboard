@@ -87,12 +87,12 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
             const st = stampOf(n);
             const { head, body } = split(n.summary_ko, n.title);
             return (
-              <li key={n.id} className="flex flex-wrap items-start gap-4 border-b border-paper-line py-[18px] last:border-0">
-                <Stamp color={st.color} tilt={st.tilt}>{st.text}</Stamp>
+              <li key={n.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-paper-line py-3.5 last:border-0">
+                <Stamp small color={st.color} tilt={st.tilt / 2} className="sm:mt-0.5 sm:w-[118px] sm:whitespace-normal sm:text-center sm:leading-tight">{st.text}</Stamp>
                 <div className="min-w-0 flex-[1_1_320px]">
-                  <h3 className="font-han text-[22px] leading-[1.3]">{head}</h3>
-                  {body && <p className="mt-1.5 text-[15px] leading-relaxed text-paper-ink-2">{body}</p>}
-                  <p className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-paper-muted">
+                  <h3 className="font-han text-[17px] font-bold leading-snug tracking-[-0.01em]">{head}</h3>
+                  {body && <p className={`mt-1 text-sm leading-relaxed text-paper-ink-2 ${compact ? "line-clamp-2" : ""}`}>{body}</p>}
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-paper-muted">
                     {n.cited_reporter && <span className="font-bold text-paper-ink">{n.cited_reporter} ·</span>}
                     <span>{n.source_name}</span>
                     <span className="tabular">· {kstDateTime(n.published_at)}</span>
@@ -100,13 +100,13 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
                     <span>·</span>
                     <a href={n.url} target="_blank" rel="noreferrer" className="font-bold text-stamp-red hover:underline">원문 보기</a>
                   </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <ReactionBar id={n.id} counts={reactions.counts[n.id]} mine={reactions.mine[n.id]} onToggle={reactions.toggle} />
                     <InlineComments kind="news" targetKey={`news:${n.id}`} title={n.title}
                       className="border-paper-line text-paper-muted hover:text-paper-ink" />
                   </div>
                   {(n.related.length > 0 || n.players.length > 0) && (
-                    <div className="mt-1.5 flex flex-wrap items-start gap-x-3 gap-y-1 text-[13px] text-paper-muted">
+                    <div className="mt-1 flex flex-wrap items-start gap-x-3 gap-y-1 text-xs text-paper-muted">
                       {n.related.length > 0 && (
                         <details>
                           <summary className="cursor-pointer hover:text-paper-ink">같은 소식 {n.related.length}곳</summary>

@@ -68,10 +68,10 @@
   --color-stamp-red: var(--stamp-red);
   --color-stamp-amber: var(--stamp-amber);
 
-  --font-sans: var(--font-plex-kr), system-ui, sans-serif;            /* 본문·표·뉴스 요약 */
+  --font-sans: "Pretendard Variable", Pretendard, system-ui, -apple-system, sans-serif; /* 본문·표·뉴스 */
   --font-display: var(--font-anton), var(--font-black-han), sans-serif; /* 큰 제목 (영문 Anton, 한글 검은고딕) */
-  --font-han: var(--font-black-han), sans-serif;                      /* 한글 제목 */
-  --font-label: var(--font-barlow), var(--font-plex-kr), sans-serif;  /* 숫자·라벨 */
+  --font-han: "Pretendard Variable", Pretendard, system-ui, sans-serif; /* 한글 제목 (굵기는 font-extrabold) */
+  --font-label: var(--font-barlow), "Pretendard Variable", Pretendard, sans-serif; /* 숫자·라벨 */
 }
 
 html { color-scheme: dark; }

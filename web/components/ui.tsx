@@ -61,13 +61,13 @@ export function Badge({ tone = "neutral", children, className = "" }: { tone?: T
 }
 
 /** 도장 라벨 (흰 종이 위). 살짝 기울인 테두리 글자 */
-export function Stamp({ children, color = "red", tilt = -3, className = "" }: {
-  children: ReactNode; color?: "green" | "red" | "ink" | "amber"; tilt?: number; className?: string;
+export function Stamp({ children, color = "red", tilt = -3, className = "", small = false }: {
+  children: ReactNode; color?: "green" | "red" | "ink" | "amber"; tilt?: number; className?: string; small?: boolean;
 }) {
   const c = { green: "border-stamp-green text-stamp-green", red: "border-stamp-red text-stamp-red",
     ink: "border-paper-ink text-paper-ink", amber: "border-stamp-amber text-stamp-amber" }[color];
   return (
-    <span className={`inline-block flex-none whitespace-nowrap border-2 px-2.5 py-1 font-label text-[15px] font-bold leading-none ${c} ${className}`}
+    <span className={`inline-block flex-none whitespace-nowrap font-label font-bold leading-none ${small ? "border-[1.5px] px-1.5 py-[3px] text-xs" : "border-2 px-2.5 py-1 text-[15px]"} ${c} ${className}`}
       style={{ transform: `rotate(${tilt}deg)` }}>
       {children}
     </span>

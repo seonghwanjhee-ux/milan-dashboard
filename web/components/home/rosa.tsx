@@ -88,7 +88,7 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
             const t = absenceType(p.absence);
             const c = t.stamp === "red" ? "border-stamp-red text-stamp-red" : t.stamp === "amber" ? "border-stamp-amber text-stamp-amber" : "border-paper-ink text-paper-ink";
             return (
-              <span className={`absolute -right-1.5 top-[46px] rotate-[8deg] border-2 bg-white px-2 py-1 font-han text-xs sm:top-[54px] sm:px-3 sm:py-[5px] sm:text-sm ${c}`}>
+              <span className={`absolute -right-1.5 top-[46px] rotate-[8deg] border-2 bg-white px-2 py-1 font-han font-extrabold text-xs sm:top-[54px] sm:px-3 sm:py-[5px] sm:text-sm ${c}`}>
                 {t.label}
               </span>
             );
