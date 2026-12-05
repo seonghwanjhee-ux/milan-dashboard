@@ -1,20 +1,21 @@
+"use client";
+
 import Link from "next/link";
+import { useState } from "react";
 import type { Lineup, Match } from "@/lib/data";
-import { kstDateTime } from "@/lib/format";
+import { kstDateTime, shortFormation } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { LineupSource, Pitch } from "@/components/lineup/pitch";
+import { OutletTabs } from "@/components/lineup/picker";
 import { SectionLabel } from "@/components/ui";
 
 /** 위(공격)부터 줄 이름. 마지막 줄은 늘 골키퍼 */
 const LINE_NAMES = ["공격", "2선", "중원", "3선", "수비"];
 
-/** "3-5-2 flat" → "3-5-2" */
-export function shortFormation(f: string | null): string {
-  return f ? f.replace(/\s.*$/, "") : "—";
-}
-
-/** 다음 경기 예상 선발. 아직 예상 기사가 없으면 지난 경기 실제 선발 */
-export function Formazione({ lineup, match }: { lineup: Lineup; match: Match }) {
+/** 다음 경기 예상 선발(매체마다 탭). 아직 예상 기사가 없으면 지난 경기 실제 선발 */
+export function Formazione({ lineups, match }: { lineups: Lineup[]; match: Match }) {
+  const [pick, setPick] = useState(0);
+  const lineup = lineups[Math.min(pick, lineups.length - 1)];
   const predicted = lineup.kind === "predicted";
   // 높이(y)가 비슷한 선수끼리 한 줄로, 위(공격)부터. 줄 안에서는 왼쪽부터
   const bands = [...new Set(lineup.players.map((p) => Math.round(p.y / 6)))].sort((a, b) => a - b);
@@ -39,6 +40,7 @@ export function Formazione({ lineup, match }: { lineup: Lineup; match: Match }) 
               {!predicted && match.result && ` · ${match.milan_goals}:${match.opponent_goals}`}
             </p>
           </div>
+          <OutletTabs lineups={lineups} index={pick} onPick={setPick} />
           <p className="font-display text-[52px] leading-none">{shortFormation(lineup.formation)}</p>
           <dl className="flex flex-col gap-1.5 text-sm">
             {rows.map((r, i) => (

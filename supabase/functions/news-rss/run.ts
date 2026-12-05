@@ -1,10 +1,11 @@
 // 한 번 실행: 소스 수집 → 밀란 기사 거르기 → Gemini 요약·분류 → 신뢰도·묶기 → 저장
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.119.0";
-import { withHouseReporter,
+import { curate,
   buildPrompt, credibilityOf, CURATION_SCHEMA, extractArticleText, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed,
-  parseOfficialList, sanitizeCurated, sha256, betterThan,
+  parseOfficialList, sha256, betterThan,
   type Curated, type FeedItem, type NewsAbsence, type Reporter, type Source, lineupSlots, matchSquadName, summaryLines,
 } from "./lib.ts";
+import { parseSkyPredicted, SKY_PREDICTED_URL } from "./sky.ts";
 
 /** 원문 페이지에서 본문을 뽑아 붙인다 (동시에 4개씩). 유튜브는 영상 설명을 그대로 쓴다. 실패하면 소개글로 요약 */
 async function attachBodies<T extends { source: Pick<Source, "kind">; item: FeedItem }>(list: T[]): Promise<number> {
@@ -42,6 +43,7 @@ export async function matchContext(db: SupabaseClient, now = new Date()): Promis
 }
 const MAX_AGE_HOURS = 72;        // 이보다 오래된 기사는 건너뜀
 const STORY_WINDOW_HOURS = 48;   // 같은 소식으로 묶는 기간
+const KNOWN_WINDOW_HOURS = 168;  // Gemini에 "이미 보도된 사건"으로 보여주는 기간 (선임 발표 며칠 뒤 칼럼이 새 소식처럼 요약되지 않게)
 
 type Candidate = { source: Source; item: FeedItem; urlHash: string };
 
@@ -131,6 +133,9 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     .select("id,name,feed_url,kind,tier,milan_filter,credibility,house_reporter,fetch_interval_minutes,last_fetched_at").eq("is_active", true);
   if (se) throw new Error(`소스 조회 실패: ${se.message}`);
 
+  // 0) Sky Sport 예상 라인업 (다음 세리에A 경기 4일 전부터, 1시간에 한 번)
+  try { await syncSkyLineup(db, res); } catch (e) { res.errors.push(`Sky 예상 라인업: ${(e as Error).message}`); }
+
   // 1) 수집 (소스마다 수집 간격을 지킨다)
   const now = Date.now();
   const fresh: Candidate[] = [];
@@ -170,14 +175,13 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
 
   // 3) Gemini로 한 번에 요약·분류
   const [{ data: recent }, { data: reporters }, { data: players }] = await Promise.all([
-    db.from("news_articles").select("story_key,title").eq("is_primary", true).not("story_key", "is", null)
-      .gte("published_at", hoursAgo(STORY_WINDOW_HOURS)).order("published_at", { ascending: false }).limit(60),
+    knownStories(db),
     db.from("news_reporters").select("name,tier,aliases"),
     db.from("players").select("id,name,shirt_number").eq("in_squad", true),
   ]);
   res.bodies = await attachBodies(todo);
   const context = await matchContext(db);
-  const keys = (recent ?? []).map((r) => ({ key: r.story_key, title: r.title }));
+  const keys = recent;
   const curated: Curated[] = [];
   try {
     // 기사끼리 내용이 섞이지 않게 작게 나눠 보낸다. id는 todo 전체 기준 번호로 되돌린다
@@ -198,7 +202,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
   for (const raw of curated) {
     const c = todo[raw.id];
     if (!c) continue;
-    const k = withHouseReporter(sanitizeCurated(raw), c.source);
+    const k = curate(raw, c.source, c.item);
     const { credibility, tier } = credibilityOf(c.source, k, (reporters ?? []) as Reporter[]);
     const row = {
       source_id: c.source.id, title: c.item.title.slice(0, 500), url: c.item.url, url_hash: c.urlHash,
@@ -236,7 +240,7 @@ export async function runNews(db: SupabaseClient, geminiKey: string, opts: { for
     res.inserted += 1;
     if (row.is_primary) res.shown += 1;
     if (k.lineup && !NOT_FIRST_TEAM.test(c.item.title)) await saveLineup(db, res, { id: ins.id, published_at: row.published_at, url: row.url,
-      source: sourceLabel(k.cited_reporter, c.source.name) }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
+      source: sourceLabel(k.cited_reporter, c.source.name), outlet: c.source.name }, k.lineup, players ?? [], k.lineup.is_official === true && credibility === "official");
     if (k.absences?.length && credibility !== "rumor") await saveAbsences(db, res, { published_at: row.published_at, url: row.url }, k.absences, players ?? [], absenceTrusted(k));
     if ((k.ratings?.length || k.stats?.length) && credibility !== "rumor") await saveMatchNumbers(db, res, { id: ins.id, published_at: row.published_at, url: row.url }, k, players ?? []);
     const ids = mentionedPlayers(c.item, players ?? []);
@@ -271,9 +275,11 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
   const context = await matchContext(db);
   for (let i = 0; i < list.length; i += GEMINI_BATCH) {
     const batch = list.slice(i, i + GEMINI_BATCH);
+    // 다시 요약할 때도 "그 기사 이전" 7일의 소식을 이미 보도된 것으로 보여준다
+    const { data: known } = await knownStories(db, batch[0].item.publishedAt);
     let out: Curated[];
     try {
-      out = await summarize(geminiKey, batch.map((b, id) => ({ id, source: b.source.name, item: b.item })), [], context);
+      out = await summarize(geminiKey, batch.map((b, id) => ({ id, source: b.source.name, item: b.item })), known, context);
     } catch (e) {
       res.errors.push((e as Error).message);
       continue;
@@ -281,7 +287,7 @@ export async function resummarize(db: SupabaseClient, geminiKey: string, hours =
     for (const raw of out) {
       const b = batch[raw.id];
       if (!b) continue;
-      const k = withHouseReporter(sanitizeCurated(raw), b.source);
+      const k = curate(raw, b.source, b.item);
       if (!k.is_milan) continue;
       const { credibility } = credibilityOf(b.source, k, (reporters ?? []) as Reporter[]);
       const { error: ue } = await db.from("news_articles").update({
@@ -308,6 +314,18 @@ function sourceLabel(reporter: string | null, source: string): string {
  * - 구단 공식 발표(official): 실제 선발(actual)로 저장. Transfermarkt 실제 선발(선수 위치까지 있음)이 있으면 그대로 둔다.
  * 이미 끝난 경기는 건드리지 않는다.
  */
+/** before 직전 7일 대표 기사의 story_key (키마다 가장 최근 제목 하나). before 기본값 = 지금 */
+async function knownStories(db: SupabaseClient, before?: string): Promise<{ data: { key: string; title: string }[] }> {
+  const end = before ? new Date(before) : new Date();
+  const start = new Date(end.getTime() - KNOWN_WINDOW_HOURS * 3_600_000);
+  const { data } = await db.from("news_articles").select("story_key,title").eq("is_primary", true).not("story_key", "is", null)
+    .gte("published_at", start.toISOString()).lt("published_at", end.toISOString())
+    .order("published_at", { ascending: false }).limit(300);
+  const seen = new Map<string, string>();
+  for (const r of (data ?? []) as { story_key: string; title: string }[]) if (!seen.has(r.story_key)) seen.set(r.story_key, r.title);
+  return { data: [...seen].slice(0, 100).map(([key, title]) => ({ key, title })) };
+}
+
 /**
  * 기사 속 언론 평점·기록 수치 저장. 경기는 기사 시각 기준 4일 안에 킥오프한 가장 최근 밀란 경기.
  * 평점은 (경기, 매체, 선수)마다 최신 값으로 덮고, 수치는 기사 단위로 지우고 다시 넣는다(다시 요약해도 중복 없음).
@@ -345,9 +363,44 @@ async function saveMatchNumbers(
   }
 }
 
+/**
+ * Sky Sport 예상 라인업 페이지에서 밀란 선발을 읽어 predicted_lineups(outlet "Sky Sport")에 저장.
+ * 다음 세리에A 경기가 4일 안이고, 지난 확인이 1시간 넘었을 때만 페이지를 받는다.
+ */
+async function syncSkyLineup(db: SupabaseClient, res: RunResult): Promise<void> {
+  const now = Date.now();
+  const { data: m } = await db.from("matches").select("id,opponent_name,kickoff_at").eq("competition_code", "SA").is("result", null)
+    .gte("kickoff_at", new Date(now).toISOString()).lte("kickoff_at", new Date(now + 4 * 86_400_000).toISOString())
+    .order("kickoff_at").limit(1).maybeSingle();
+  const match = m as { id: number; opponent_name: string; kickoff_at: string } | null;
+  if (!match) return;
+  const { data: prev } = await db.from("predicted_lineups").select("updated_at").eq("match_id", match.id).eq("outlet", "Sky Sport").maybeSingle();
+  if (prev && now - new Date(prev.updated_at).getTime() < 55 * 60_000) return;
+  const sky = parseSkyPredicted(await fetchText(SKY_PREDICTED_URL));
+  if (!sky) return;
+  // 페이지의 경기가 우리 다음 경기인지 (상대 이름 첫 단어가 블록 id에 있어야)
+  const opp = match.opponent_name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[\s.]+/).find((w) => w.length > 2 && !["ac", "fc", "us", "ssc", "calcio"].includes(w));
+  if (!opp || !sky.match.includes(opp)) return;
+  const slots = lineupSlots(sky.formation, sky.players.map((p) => p.name));
+  if (!slots) return;
+  const { data: squad } = await db.from("players").select("id,name,shirt_number").eq("in_squad", true);
+  const players = (squad ?? []) as { id: number; name: string; shirt_number: number | null }[];
+  const rows = slots.map((s, i) => {
+    const shirt = sky.players[i].shirt;
+    const byShirt = shirt != null ? players.find((p) => p.shirt_number === shirt && p.name.toLowerCase().includes(s.name.toLowerCase().split(" ").at(-1)!)) : undefined;
+    const id = byShirt?.id ?? matchSquadName(s.name, players);
+    return { player_id: id, name: s.name, shirt: shirt ?? players.find((p) => p.id === id)?.shirt_number ?? null, x: s.x, y: s.y, captain: false };
+  });
+  const { error } = await db.from("predicted_lineups").upsert({
+    match_id: match.id, outlet: "Sky Sport", formation: sky.formation, players: rows,
+    source_name: "Sky Sport", source_url: SKY_PREDICTED_URL, article_id: null, updated_at: new Date(now).toISOString(),
+  }, { onConflict: "match_id,outlet" });
+  if (error) res.errors.push(`Sky 예상 라인업 저장 실패: ${error.message}`); else res.lineups = (res.lineups ?? 0) + 1;
+}
+
 async function saveLineup(
   db: SupabaseClient, res: RunResult,
-  article: { id: number; published_at: string; url: string; source: string },
+  article: { id: number; published_at: string; url: string; source: string; outlet: string },
   lineup: { formation: string; players: string[] },
   players: { id: number; name: string; shirt_number: number | null }[],
   official = false,
@@ -361,18 +414,28 @@ async function saveLineup(
     .order("kickoff_at", { ascending: true }).limit(1);
   const match = next?.[0];
   if (!match) return;
-  const kind = official ? "actual" : "predicted";
-  const { data: prev } = await db.from("match_lineups").select("updated_at,source_name").eq("match_id", match.id).eq("kind", kind).maybeSingle();
-  if (prev && (prev.source_name === "Transfermarkt" || prev.source_name === "ESPN" || new Date(prev.updated_at).getTime() > published)) return;
   const rows = slots.map((s) => {
     const id = matchSquadName(s.name, players);
     return { player_id: id, name: s.name, shirt: players.find((p) => p.id === id)?.shirt_number ?? null, x: s.x, y: s.y, captain: false };
   });
-  const { error } = await db.from("match_lineups").upsert({
-    match_id: match.id, kind, formation: lineup.formation, players: rows,
-    source_name: article.source, source_url: article.url, article_id: article.id, updated_at: article.published_at,
-  }, { onConflict: "match_id,kind" });
-  if (error) { res.errors.push(`라인업 저장 실패: ${error.message}`); return; }
+  if (official) {
+    const { data: prev } = await db.from("match_lineups").select("updated_at,source_name").eq("match_id", match.id).eq("kind", "actual").maybeSingle();
+    if (prev && (prev.source_name === "Transfermarkt" || prev.source_name === "ESPN" || new Date(prev.updated_at).getTime() > published)) return;
+    const { error } = await db.from("match_lineups").upsert({
+      match_id: match.id, kind: "actual", formation: lineup.formation, players: rows,
+      source_name: article.source, source_url: article.url, article_id: article.id, updated_at: article.published_at,
+    }, { onConflict: "match_id,kind" });
+    if (error) { res.errors.push(`라인업 저장 실패: ${error.message}`); return; }
+  } else {
+    // 예상 라인업은 매체마다 따로 (같은 매체의 더 새 기사만 덮는다)
+    const { data: prev } = await db.from("predicted_lineups").select("updated_at").eq("match_id", match.id).eq("outlet", article.outlet).maybeSingle();
+    if (prev && new Date(prev.updated_at).getTime() > published) return;
+    const { error } = await db.from("predicted_lineups").upsert({
+      match_id: match.id, outlet: article.outlet, formation: lineup.formation, players: rows,
+      source_name: article.source, source_url: article.url, article_id: article.id, updated_at: article.published_at,
+    }, { onConflict: "match_id,outlet" });
+    if (error) { res.errors.push(`예상 라인업 저장 실패: ${error.message}`); return; }
+  }
   res.lineups = (res.lineups ?? 0) + 1;
   // 선발(예상·공식)에 이름이 오른 선수는 뛸 수 있는 상태 → 그 기사보다 먼저 뉴스로 잡힌 결장은 끝낸다
   const ids = rows.map((r) => r.player_id).filter((x): x is number => !!x);

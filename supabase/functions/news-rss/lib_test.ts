@@ -1,5 +1,6 @@
 import { assertEquals } from "jsr:@std/assert@1.0.13";
-import { usefulStat, withHouseReporter,
+import { parseSkyPredicted } from "./sky.ts";
+import { curate, statedFormation, usefulStat, withHouseReporter,
   betterThan, credibilityOf, mentionedPlayers, mentionsMilan, normalizeUrl, parseFeed, parseOfficialList,
   formationLines, lineupSlots, matchSquadName, reporterTier, sanitizeCurated, summaryLines, type Curated, type Reporter,
 } from "./lib.ts";
@@ -185,4 +186,40 @@ Deno.test("기록 거르기: 이미 있는 집계는 버리고, 새 수치·의�
   assertEquals(usefulStat({ label_ko: "기대 득점", value: "1.11" }), true);
   assertEquals(usefulStat({ label_ko: "점유율", value: "52%" }), true);
   assertEquals(usefulStat({ label_ko: "득점 빈도", value: "343분당 1골" }), true);
+});
+
+Deno.test("칼럼은 중요도 2 이하·공식 아님·대표 기자 안 붙임", () => {
+  const raw = {
+    id: 0, is_milan: true, summary_ko: "a\nb\nc", topics: ["official", "transfer"], cited_reporter: null,
+    is_official_announcement: true, is_speculation: false, importance: 5, story_key: "club:krosche-plans",
+  } as unknown as Curated;
+  const src = { house_reporter: "Antonio Vitiello" };
+  const col = curate(raw, src, { url: "https://www.milannews.it/editoriale/galli-benvenuto-markus-krosche-mancato-638395", title: "L'anticipo di Galli - Benvenuto Markus Krosche" });
+  assertEquals([col.importance, col.is_official_announcement, col.topics, col.cited_reporter], [2, false, ["transfer"], null]);
+  const news = curate(raw, src, { url: "https://www.milannews.it/news/krosche-ufficiale-123", title: "Krosche, è ufficiale" });
+  assertEquals([news.importance, news.cited_reporter], [5, "Antonio Vitiello"]);
+});
+
+Deno.test("기사에 적힌 밀란 포메이션을 그대로 읽음", () => {
+  assertEquals(statedFormation("PROBABILE FORMAZIONE MILAN (4-4-1-1) 16 Maignan 34 Gila"), "4-4-1-1");
+  assertEquals(statedFormation("Parma (3-5-2): Suzuki; ... Milan (3 - 4 - 2 - 1): Maignan"), "3-4-2-1");
+  assertEquals(statedFormation("Milan (2026-27) season"), null);
+  assertEquals(statedFormation("nessun modulo"), null);
+});
+
+Deno.test("Sky 예상 라인업: 밀란 블록의 포메이션과 선발 11명", () => {
+  const p = (n: number, name: string) =>
+    `<td><div class="ftbl__match-formation-player"><span class="x ftbl__match-formation-player--jerseyNum">${n}</span><a class="x ftbl__match-formation-player--name" href="#">${name}</a></div></td>`;
+  const home = ["Maignan M.", "Gila M.", "De Winter K.", "Pavlovic S.", "Moreira D.", "Musah Y.", "Jashari A.", "Diawara M.", "Pulisic C.", "Rabiot A.", "Ramos G."];
+  const away = Array.from({ length: 11 }, (_, i) => `Parma${i} X.`);
+  const html = `<div id="monza-como" data-intersect="true" class="ftbl__predicted-lineups-hp">other</div>` +
+    `<div id="milan-parma" data-intersect="true" class="ftbl__predicted-lineups-hp">` +
+    `<span class="a ftbl__formation-home">3-4-2-1</span><span class="b ftbl__formation-away">3-5-2</span>` +
+    `<table><tbody><tr><td>Titolari</td></tr>` +
+    `<tr class="ftbl__report-tabs-panel__col" data-panel-left="true">${home.map((n, i) => p(i + 1, n)).join("")}</tr>` +
+    `<tr class="ftbl__report-tabs-panel__col" data-panel-right="true">${away.map((n, i) => p(i + 1, n)).join("")}</tr></tbody></table></div>`;
+  const s = parseSkyPredicted(html)!;
+  assertEquals([s.match, s.home, s.formation, s.players.length], ["milan-parma", true, "3-4-2-1", 11]);
+  assertEquals(s.players[2], { shirt: 3, name: "De Winter" });
+  assertEquals(parseSkyPredicted(html, "inter"), null);
 });

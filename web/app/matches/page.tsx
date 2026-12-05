@@ -5,7 +5,7 @@ import { StandingsTable, TiebreakRules, type Zone } from "@/components/standings
 import { TeamCrest } from "@/components/brand";
 import { kstDateTime, plainDate } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
-import { shortFormation } from "@/components/home/formazione";
+import { shortFormation } from "@/lib/format";
 import { LineupSource, Pitch } from "@/components/lineup/pitch";
 import { Badge, Card, Container, Empty, ResultBadge, SectionLabel } from "@/components/ui";
 

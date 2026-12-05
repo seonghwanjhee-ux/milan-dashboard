@@ -33,9 +33,9 @@ export default async function HomePage() {
   // 다음 경기 예상 선발이 있으면 그것, 없으면 지난 경기 실제 선발
   const next = overview.next;
   const last = overview.recent.at(-1);
-  const predicted = next ? lineups.find((l) => l.kind === "predicted" && l.match_id === next.id) : undefined;
+  const predicted = next ? lineups.filter((l) => l.kind === "predicted" && l.match_id === next.id) : [];
   const actual = last ? lineups.find((l) => l.kind === "actual" && l.match_id === last.id) : undefined;
-  const formazione = predicted && next ? { lineup: predicted, match: next } : actual && last ? { lineup: actual, match: last } : null;
+  const formazione = predicted.length && next ? { lineups: predicted, match: next } : actual && last ? { lineups: [actual], match: last } : null;
 
   // 즐겨찾기 줄에 쓸 선수 요약 (어떤 선수를 고를지는 브라우저가 정한다)
   const favPlayers: FavPlayer[] = squad.map((p) => {
@@ -55,7 +55,7 @@ export default async function HomePage() {
 
   const sections = [
     reviewDetail && last && { id: "risultato", label: "경기 결과 (경기 후 24시간)", pinned: true, node: <Risultato match={last} stats={reviewDetail.stats} teams={teams} /> },
-    formazione && { id: "formazione", label: "예상·지난 라인업", node: <Formazione lineup={formazione.lineup} match={formazione.match} /> },
+    formazione && { id: "formazione", label: "예상·지난 라인업", node: <Formazione lineups={formazione.lineups} match={formazione.match} /> },
     { id: "prossime", label: "다가오는 경기", node: <Prossime upcoming={upcoming} teams={teams} h2h={h2h} standings={standings} pace={pace} today={today} odds={odds} /> },
     { id: "tabellone", label: "전광판·순위", node: <Tabellone standings={standings} overview={overview} teams={teams} el={el} /> },
     {

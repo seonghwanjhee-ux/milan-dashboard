@@ -14,8 +14,8 @@ import { FanRatings } from "@/components/community/ratings";
 import { kstDateTime } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { TeamCrest } from "@/components/brand";
-import { shortFormation } from "@/components/home/formazione";
-import { LineupSource, Pitch } from "@/components/lineup/pitch";
+import { shortFormation } from "@/lib/format";
+import { LineupPicker } from "@/components/lineup/picker";
 import { Card, Container, Empty, ResultBadge } from "@/components/ui";
 import { MotmVote } from "@/components/fan/votes";
 
@@ -42,8 +42,9 @@ async function MatchContent({ params }: { params: Promise<{ id: string }> }) {
   ]);
   const media = { ratings: ratings.filter((r) => r.match_id === matchId), stats,
     names: Object.fromEntries(squad.map((p) => [p.id, p.name_ko ?? p.name])) as Record<number, string> };
-  const lineup = lineups.find((l) => l.match_id === matchId && l.kind === "actual")
-    ?? lineups.find((l) => l.match_id === matchId && l.kind === "predicted") ?? null;
+  // 실제 선발이 있으면 그것 하나, 없으면 매체별 예상 선발
+  const actual = lineups.find((l) => l.match_id === matchId && l.kind === "actual");
+  const lineup = actual ? [actual] : lineups.filter((l) => l.match_id === matchId && l.kind === "predicted");
   return <MatchView detail={detail} lineup={lineup} teams={teams} media={media} />;
 }
 
@@ -67,7 +68,7 @@ function withShotsOn(stats: TeamStats | null, m: { milan_goals: number | null; o
 }
 
 async function MatchView({ detail, lineup, teams, media }: {
-  detail: MatchDetail; lineup: Lineup | null; teams: Record<number, Team>;
+  detail: MatchDetail; lineup: Lineup[]; teams: Record<number, Team>;
   media: { ratings: MediaRating[]; stats: ArticleStat[]; names: Record<number, string> };
 }) {
   "use cache";
@@ -109,13 +110,8 @@ async function MatchView({ detail, lineup, teams, media }: {
             </Empty>
           )}
         </Card>
-        <Card title={lineup ? `${lineup.kind === "predicted" ? "예상" : "선발"} 라인업 · ${shortFormation(lineup.formation)}` : "라인업"}>
-          {lineup ? (
-            <div className="flex flex-col gap-2">
-              <Pitch lineup={lineup} />
-              <div className="mx-auto max-w-[380px]"><LineupSource lineup={lineup} /></div>
-            </div>
-          ) : <Empty title="라인업이 아직 없어요" />}
+        <Card title={lineup.length ? `${lineup[0].kind === "predicted" ? "예상" : "선발"} 라인업${lineup.length === 1 ? ` · ${shortFormation(lineup[0].formation)}` : ""}` : "라인업"}>
+          {lineup.length ? <LineupPicker lineups={lineup} /> : <Empty title="라인업이 아직 없어요" />}
         </Card>
       </div>
 
@@ -157,7 +153,7 @@ async function MatchView({ detail, lineup, teams, media }: {
 
       {finished && (
         <Card title="팬 평점" action={<span className="text-xs text-muted">경기 후 72시간 · 로그인 · 1~10점</span>}>
-          <FanRatings matchId={m.id} open={ratingOpen(m.kickoff_at)} players={ratingPlayers(players, lineup)} />
+          <FanRatings matchId={m.id} open={ratingOpen(m.kickoff_at)} players={ratingPlayers(players, lineup[0] ?? null)} />
         </Card>
       )}
 

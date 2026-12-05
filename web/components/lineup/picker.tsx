@@ -1,0 +1,34 @@
+"use client";
+
+import { useState } from "react";
+import type { Lineup } from "@/lib/data";
+import { shortFormation } from "@/lib/format";
+import { LineupSource, Pitch } from "@/components/lineup/pitch";
+
+/** 예상 라인업이 매체마다 다를 때 고르는 탭 (매체 · 포메이션) */
+export function OutletTabs({ lineups, index, onPick }: { lineups: Lineup[]; index: number; onPick: (i: number) => void }) {
+  if (lineups.length < 2) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="예상 라인업 매체">
+      {lineups.map((l, i) => (
+        <button key={l.outlet ?? i} type="button" role="tab" aria-selected={i === index} onClick={() => onPick(i)}
+          className={`min-h-9 rounded px-2.5 text-xs font-semibold ${i === index ? "bg-red text-white" : "border border-line-2 text-muted hover:text-ink"}`}>
+          {l.outlet ?? l.source_name} <span className="tabular font-normal opacity-80">{shortFormation(l.formation)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 경기 페이지: 라인업 그림 + 출처 (예상이 여러 매체면 탭) */
+export function LineupPicker({ lineups }: { lineups: Lineup[] }) {
+  const [i, setI] = useState(0);
+  const lineup = lineups[Math.min(i, lineups.length - 1)];
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="mx-auto w-full max-w-[380px]"><OutletTabs lineups={lineups} index={i} onPick={setI} /></div>
+      <Pitch lineup={lineup} />
+      <div className="mx-auto max-w-[380px]"><LineupSource lineup={lineup} /></div>
+    </div>
+  );
+}

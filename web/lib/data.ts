@@ -432,23 +432,36 @@ export type LineupPlayer = { player_id: number | null; name: string; name_ko?: s
 export type Lineup = {
   match_id: number; kind: "actual" | "predicted"; formation: string | null; players: LineupPlayer[];
   source_name: string; source_url: string | null; updated_at: string;
+  /** 예상 라인업의 매체 (Sky Sport, MilanNews.it …) */
+  outlet?: string;
 };
 
-/** 시즌 경기의 선발 라인업 (실제·예상). 한국어 이름이 있으면 붙인다 */
+/**
+ * 시즌 경기의 선발 라인업. 실제 선발(경기당 1개) + 예상 선발(매체마다 1개, 최신 순).
+ * 한국어 이름이 있으면 붙인다
+ */
 export async function getLineups(season: number): Promise<Lineup[]> {
   "use cache";
   cacheLife("minutes");
-  const [lineups, names] = await Promise.all([
+  const [actual, predicted, names] = await Promise.all([
     supabase.from("match_lineups").select("match_id,kind,formation,players,source_name,source_url,updated_at,matches!inner(season)")
-      .eq("matches.season", season),
+      .eq("matches.season", season).eq("kind", "actual"),
+    supabase.from("predicted_lineups").select("match_id,outlet,formation,players,source_name,source_url,updated_at,matches!inner(season)")
+      .eq("matches.season", season).order("updated_at", { ascending: false }),
     supabase.from("players").select("id,name_ko").not("name_ko", "is", null),
   ]);
   const ko = new Map((must(names, "선수 이름") as { id: number; name_ko: string }[]).map((p) => [p.id, p.name_ko]));
-  return (must(lineups, "라인업") as unknown as Lineup[]).map((l) => ({
-    match_id: l.match_id, kind: l.kind, formation: l.formation, source_name: l.source_name,
-    source_url: l.source_url, updated_at: l.updated_at,
-    players: l.players.map((p) => ({ ...p, name_ko: p.player_id ? ko.get(p.player_id) ?? null : null })),
-  }));
+  const withKo = (ps: LineupPlayer[]) => ps.map((p) => ({ ...p, name_ko: p.player_id ? ko.get(p.player_id) ?? null : null }));
+  return [
+    ...(must(actual, "라인업") as unknown as Lineup[]).map((l) => ({
+      match_id: l.match_id, kind: "actual" as const, formation: l.formation, source_name: l.source_name,
+      source_url: l.source_url, updated_at: l.updated_at, players: withKo(l.players),
+    })),
+    ...(must(predicted, "예상 라인업") as unknown as (Lineup & { outlet: string })[]).map((l) => ({
+      match_id: l.match_id, kind: "predicted" as const, formation: l.formation, source_name: l.source_name, outlet: l.outlet,
+      source_url: l.source_url, updated_at: l.updated_at, players: withKo(l.players),
+    })),
+  ];
 }
 
 /** 팀 엠블럼 (세리에A, football-data 팀 ID 기준). 작은 아이콘으로만 쓴다 */

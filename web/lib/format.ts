@@ -10,6 +10,11 @@ const fullDateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, year: "num
 const shortDateFmt = new Intl.DateTimeFormat("ko-KR", { timeZone: KST, month: "numeric", day: "numeric" });
 
 /** '2026-11-26T17:45:00+00:00' → '11. 27. (금) 02:45' */
+/** "3-5-2 flat" → "3-5-2" */
+export function shortFormation(f: string | null): string {
+  return f ? f.replace(/\s.*$/, "") : "—";
+}
+
 export function kstDateTime(iso: string, timeTbd = false): string {
   return timeTbd ? `${dateFmt.format(new Date(iso))} · 시간 미정` : dateTimeFmt.format(new Date(iso));
 }
