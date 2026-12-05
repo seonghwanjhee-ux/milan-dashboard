@@ -6,7 +6,7 @@ import type { Lineup, Match } from "@/lib/data";
 import { kstDateTime, shortFormation } from "@/lib/format";
 import { COMPETITION, roundLabel } from "@/lib/labels";
 import { LineupSource, Pitch } from "@/components/lineup/pitch";
-import { OutletTabs } from "@/components/lineup/picker";
+import { LineupComments, OutletTabs } from "@/components/lineup/picker";
 import { SectionLabel } from "@/components/ui";
 
 /** 위(공격)부터 줄 이름. 마지막 줄은 늘 골키퍼 */
@@ -26,7 +26,7 @@ export function Formazione({ lineups, match }: { lineups: Lineup[]; match: Match
   return (
     <section id="formazione" className="flex flex-col gap-[18px]">
       <SectionLabel title={predicted ? "FORMAZIONE PROBABILE" : "ULTIMA FORMAZIONE"} ko={predicted ? "예상 라인업" : "지난 경기 선발"} tone="red"
-        sub={predicted ? "다음 경기 예상 선발 · 기사 기반" : "지난 경기 실제 선발"} />
+        sub={predicted ? "다음 경기 예상 선발 · 현지 매체" : "지난 경기 실제 선발"} />
       <div className="flex flex-wrap items-start gap-6 rounded-lg border border-line bg-surface p-5 sm:p-6">
         <Pitch lineup={lineup} className="flex-[1_1_300px]" />
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-4">
@@ -51,6 +51,7 @@ export function Formazione({ lineups, match }: { lineups: Lineup[]; match: Match
             ))}
           </dl>
           <LineupSource lineup={lineup} />
+          {predicted && <LineupComments matchId={match.id} title={`vs ${match.opponent_name} 예상 라인업`} />}
           <Link href="/matches" className="font-label text-[15px] font-semibold text-muted hover:text-ink">지난 경기 라인업 보기 →</Link>
         </div>
       </div>

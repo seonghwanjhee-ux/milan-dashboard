@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { Lineup } from "@/lib/data";
 import { shortFormation } from "@/lib/format";
 import { LineupSource, Pitch } from "@/components/lineup/pitch";
+import { InlineComments } from "@/components/community/comment-badge";
 
 /** 예상 라인업이 매체마다 다를 때 고르는 탭 (매체 · 포메이션) */
 export function OutletTabs({ lineups, index, onPick }: { lineups: Lineup[]; index: number; onPick: (i: number) => void }) {
@@ -20,8 +21,18 @@ export function OutletTabs({ lineups, index, onPick }: { lineups: Lineup[]; inde
   );
 }
 
+/** 예상 라인업 댓글 (경기마다 하나, 매체 탭과 상관없이 같은 스레드) */
+export function LineupComments({ matchId, title }: { matchId: number; title: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <InlineComments kind="lineup" targetKey={`lineup:${matchId}`} title={title}
+        className="border-line-2 text-muted hover:border-red hover:text-ink" />
+    </div>
+  );
+}
+
 /** 경기 페이지: 라인업 그림 + 출처 (예상이 여러 매체면 탭) */
-export function LineupPicker({ lineups }: { lineups: Lineup[] }) {
+export function LineupPicker({ lineups, matchId, title }: { lineups: Lineup[]; matchId?: number; title?: string }) {
   const [i, setI] = useState(0);
   const lineup = lineups[Math.min(i, lineups.length - 1)];
   return (
@@ -29,6 +40,9 @@ export function LineupPicker({ lineups }: { lineups: Lineup[] }) {
       <div className="mx-auto w-full max-w-[380px]"><OutletTabs lineups={lineups} index={i} onPick={setI} /></div>
       <Pitch lineup={lineup} />
       <div className="mx-auto max-w-[380px]"><LineupSource lineup={lineup} /></div>
+      {matchId && lineup.kind === "predicted" && (
+        <div className="mx-auto w-full max-w-[380px]"><LineupComments matchId={matchId} title={title ?? "예상 라인업"} /></div>
+      )}
     </div>
   );
 }

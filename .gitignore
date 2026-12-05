@@ -16,3 +16,6 @@ promo/
 # 구글 OAuth 등 내려받은 키 파일 (절대 커밋하지 않음)
 client_secret_*.json
 *.apps.googleusercontent.com.json
+
+# 직접 넣는 선수 사진 (공개 저장소에 올리지 않음)
+photos/

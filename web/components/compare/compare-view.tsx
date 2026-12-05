@@ -22,8 +22,8 @@ const ROWS: { key: keyof Metrics; label: string; fmt: (v: number) => string; bet
   { key: "assists", label: "도움", fmt: (v) => String(v), better: true },
   { key: "ga90", label: "90분당 공격포인트", fmt: (v) => v.toFixed(2), better: true },
   { key: "yellow", label: "경고", fmt: (v) => String(v), better: false },
-  { key: "winPct", label: "출전 시 승률", fmt: (v) => `${v}%`, better: true },
-  { key: "ppg", label: "출전 시 경기당 승점", fmt: (v) => v.toFixed(2), better: true },
+  { key: "winPct", label: "뛴 경기 승률", fmt: (v) => `${v}%`, better: true },
+  { key: "ppg", label: "뛴 경기 평균 승점", fmt: (v) => v.toFixed(2), better: true },
   { key: "onPer90", label: "뛸 때 90분당 득실차", fmt: (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)}`, better: true },
 ];
 const GROUP = { GK: "골키퍼", DF: "수비수", MF: "미드필더", FW: "공격수" } as Record<string, string>;
@@ -55,7 +55,7 @@ export function CompareView({ players }: { players: ComparePlayer[] }) {
         {([["a", a, b.id], ["b", b, a.id]] as const).map(([key, p, other]) => (
           <div key={key} className={`flex flex-col items-center gap-2 text-center ${key === "b" ? "" : ""}`}>
             <span className={`relative inline-flex h-20 w-20 items-center justify-center overflow-hidden rounded-full font-display text-2xl text-white ${key === "a" ? "bg-red" : "bg-[#5a5a5a]"}`}>
-              {p.photo ? <Image src={p.photo} alt="" fill sizes="80px" className="object-cover object-top" /> : p.name.slice(0, 2)}
+              {p.photo ? <Image src={p.photo} alt="" fill sizes="80px" className="object-cover object-top" /> : p.shirt ?? p.name.slice(0, 2)}
             </span>
             <Link href={`/players/${p.id}`} className="font-bold hover:text-red-ink">{p.name}</Link>
             <p className="text-xs text-muted">{GROUP[p.group]} · {p.age ?? "—"}세 · 계약 {p.contract ?? "—"}</p>

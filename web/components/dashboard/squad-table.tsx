@@ -129,7 +129,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
                 <tr key={p.id} className="border-b border-line last:border-0 hover:bg-surface-2">
                   <td className="sticky left-0 bg-surface px-3 py-2">
                     <Link href={`/players/${p.id}`} className="group flex items-center gap-2.5">
-                      <PlayerAvatar name={p.name} size={32} photo={p.photo} />
+                      <PlayerAvatar name={p.name} size={32} photo={p.photo} shirt={p.shirt_number} />
                       <span className="min-w-0">
                         <span className="block truncate font-medium group-hover:text-red-ink">
                           <span className="tabular mr-1.5 text-xs text-muted">{p.shirt_number ?? "-"}</span>
@@ -172,7 +172,7 @@ export function SquadTable({ players, minutesAsOf, eurToGbp }: { players: SquadP
           : <>{COMPETITION[comp] ?? comp}만</>}
         {" "}· 출장·골·도움·카드: 위키백과 · 출전시간·시장가치·계약: Transfermarkt{minutesAsOf ? ` (${minutesAsOf}, 갱신 멈춤)` : ""}
         {" "}· 연봉: Calcio e Finanza 추정치(세후) · 주급: 세전 ÷ 52주, ECB 환율
-        {showXg && !hasXg && " · xG: Understat 복구 후"}
+        {showXg && !hasXg && " · xG 잠시 중단"}
         {!showXg && " · xG는 세리에A 탭만"}
       </p>
     </div>

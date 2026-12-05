@@ -179,23 +179,23 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
                 </table>
               </div>
               <p className="text-xs leading-relaxed text-muted">
-                세리에A xG {xg?.xg != null ? `${num(xg.xg, 2)} · xA ${num(xg.xa, 2)}` : "— (Understat 복구 후 표시)"}
+                세리에A xG {xg?.xg != null ? `${num(xg.xg, 2)} · xA ${num(xg.xa, 2)}` : "—"}
                 {warnings.length > 0 && (
                   <span className="mt-1 block text-warn">
-                    누적경고 주의: {warnings.map((w) => `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장 (다음 경고 시 징계)`).join(", ")}
+                    누적경고 주의: {warnings.map((w) => `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장, 한 장 더 받으면 징계`).join(", ")}
                   </span>
                 )}
               </p>
             </div>
-          ) : <Empty title="이번 시즌 기록이 없습니다" />}
+          ) : <Empty title="이번 시즌 기록이 없어요" />}
         </Card>
       </div>
 
-      <Card title="시장가치 추이" action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분</span>}>
-        {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없습니다" />}
+      <Card title="시장가치 추이" action={<span className="text-xs text-muted">Transfermarkt 기준</span>}>
+        {p.market_values.length ? <MarketValueChart points={p.market_values} /> : <Empty title="시장가치 기록이 없어요" />}
       </Card>
 
-      <Card title="평점" action={<span className="text-xs text-muted">언론: 기사에서 자동 추출 · 팬: 경기 상세에서</span>}>
+      <Card title="평점" action={<span className="text-xs text-muted">언론은 현지 신문, 팬 평점은 경기 페이지에서</span>}>
         <div className="flex flex-col gap-4">
           <div><p className="mb-1.5 text-xs font-semibold text-muted">언론 평점 (경기별 매체 평균)</p>
             <PlayerMediaRatings ratings={media.filter((r) => r.player_id === p.id)} matches={matches} /></div>
@@ -207,13 +207,13 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
         matches={matches} pms={pms} events={events}
       />
 
-      <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt · 마지막 수집분까지</span>}>
+      <Card title={`경기별 기록 · ${season}-${String(season + 1).slice(2)}`} action={<span className="text-xs text-muted">Transfermarkt 기준</span>}>
         <MatchLog rows={p.player_match_stats} season={season} />
       </Card>
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="부상 이력" action={<span className="text-xs text-muted">{injuries.length}건</span>}>
-          {injuries.length === 0 ? <Empty title="기록된 부상이 없습니다" /> : (
+          {injuries.length === 0 ? <Empty title="기록된 부상이 없어요" /> : (
             <div className="-mx-4 max-h-96 overflow-auto sm:mx-0">
               <table className="w-full min-w-[420px] text-sm">
                 <thead className="sticky top-0 bg-surface"><tr className="border-b border-line text-left text-xs text-muted">
@@ -234,7 +234,7 @@ async function PlayerView({ player: p, season, fx }: { player: PlayerDetail; sea
         </Card>
 
         <Card title="이적 이력">
-          {p.transfers.length === 0 ? <Empty title="기록된 이적이 없습니다" /> : (
+          {p.transfers.length === 0 ? <Empty title="기록된 이적이 없어요" /> : (
             <ol className="space-y-2.5 text-sm">
               {p.transfers.map((t, i) => (
                 <li key={i} className="flex items-baseline justify-between gap-3 border-b border-line pb-2.5 last:border-0 last:pb-0">

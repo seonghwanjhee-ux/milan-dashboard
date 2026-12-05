@@ -2,14 +2,8 @@ import Image from "next/image";
 import type { Background, Match, MatchPhase, Team } from "@/lib/data";
 import { MILAN_FD_ID } from "@/lib/data";
 import { kstDateTime } from "@/lib/format";
-import { COMPETITION, COMPETITION_IT, STAGE, STAGE_IT } from "@/lib/labels";
+import { COMPETITION, STAGE } from "@/lib/labels";
 import { TeamCrest } from "@/components/brand";
-
-function headline(m: Match): string {
-  const comp = COMPETITION_IT[m.competition_code] ?? m.competition_name;
-  if (m.competition_code === "SA" && m.matchday) return `Giornata ${m.matchday} · ${comp}`;
-  return m.stage ? `${comp} · ${STAGE_IT[m.stage] ?? m.stage}` : comp;
-}
 
 /**
  * 히어로 큰 제목 (두 줄) + 한국어 한 줄. 경기 주기에 따라 바뀐다.
@@ -65,8 +59,7 @@ export function Hero({ next, missing, recent, daysToNext, teams, background, pha
       <div className="relative mx-auto flex max-w-[1240px] flex-wrap items-center gap-10 px-4 pb-16 pt-14 sm:px-6">
         <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-[18px]">
           <p className="font-label text-xl font-semibold text-red-ink">
-            {next ? headline(next) : "Stagione"}
-            {next && <span className="ml-2 font-sans text-sm font-medium text-ink-2">{headlineKo(next)}</span>}
+            {next ? headlineKo(next) : "다음 경기 미정"}
           </p>
           <div>
             <h1 className="font-display text-[clamp(56px,8vw,104px)] leading-[0.95]" aria-label={t.ko || "FORZA MILAN"}>
@@ -83,7 +76,7 @@ export function Hero({ next, missing, recent, daysToNext, teams, background, pha
           <div className="flex w-full flex-[0_1_440px] overflow-hidden rounded-[10px] bg-paper text-paper-ink">
             <div className="flex min-w-0 flex-1 flex-col gap-3.5 px-6 py-[22px]">
               <div className="flex justify-between font-label text-[15px] font-semibold text-paper-muted">
-                <span>BIGLIETTO · 다음 경기</span><span>{next.is_home ? "Curva Sud" : "Trasferta"}</span>
+                <span>다음 경기</span><span>{next.is_home ? "홈 · 산 시로" : "원정"}</span>
               </div>
               <div className="flex items-center justify-between gap-2.5">
                 <div className="flex min-w-0 flex-col items-center gap-1.5">

@@ -58,7 +58,7 @@ export function Timeline({ events, players, opponent }: { events: MatchEvent[]; 
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-faint">골 옆: 그때 스코어(밀란:상대) · 상대 교체 데이터 없음</p>
+      <p className="mt-2 text-xs text-faint">골 옆 숫자는 그때 스코어 (밀란:상대)</p>
     </div>
   );
 }

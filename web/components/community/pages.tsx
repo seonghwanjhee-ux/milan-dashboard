@@ -15,7 +15,7 @@ export function RankingTable() {
       .then(({ data }) => setRows((data as Rank[]) ?? []));
   }, []);
   if (!rows) return <p className="py-10 text-center text-muted">불러오는 중…</p>;
-  if (!rows.length) return <p className="rounded-lg border border-line bg-surface p-6 text-sm text-muted">아직 순위 없음 · 로그인한 상태의 승부 예측만 집계</p>;
+  if (!rows.length) return <p className="rounded-lg border border-line bg-surface p-6 text-sm text-muted">아직 순위 없음 · 로그인하고 한 예측만 들어가요</p>;
   // 같은 점수는 같은 순위 (점수 내림차순으로 받았으므로 처음 나온 자리 + 1)
   const ranks = rows.map((r) => rows.findIndex((x) => x.points === r.points) + 1);
   return (

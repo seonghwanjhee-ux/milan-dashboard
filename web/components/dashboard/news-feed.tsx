@@ -16,9 +16,9 @@ const MIN_IMPORTANCE = 3;
 
 /** 신문 도장: 공식 초록, 유력 검정, 루머 빨강 (이적 루머는 VOCI DI MERCATO) */
 function stampOf(n: NewsItem): { text: string; color: "green" | "ink" | "red"; tilt: number } {
-  if (n.credibility === "official") return { text: "UFFICIALE · 공식", color: "green", tilt: -3 };
-  if (n.credibility === "reliable") return { text: "ATTENDIBILE · 유력", color: "ink", tilt: -1.5 };
-  return { text: n.topics.includes("transfer") ? "VOCI DI MERCATO · 이적 루머" : "INDISCREZIONE · 루머", color: "red", tilt: 2 };
+  if (n.credibility === "official") return { text: "공식", color: "green", tilt: -3 };
+  if (n.credibility === "reliable") return { text: "유력", color: "ink", tilt: -1.5 };
+  return { text: n.topics.includes("transfer") ? "이적 루머" : "루머", color: "red", tilt: 2 };
 }
 
 /** 요약 첫 줄은 제목, 나머지는 본문 */
@@ -49,7 +49,7 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
 
   if (items.length === 0) {
     return (
-      <Empty title="아직 수집된 뉴스가 없어요" />
+      <Empty title="아직 뉴스가 없어요" />
     );
   }
 
@@ -88,7 +88,7 @@ export function NewsFeed({ items, limit, compact = false }: { items: NewsItem[];
             const { head, body } = split(n.summary_ko, n.title);
             return (
               <li key={n.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-b border-paper-line py-3.5 last:border-0">
-                <Stamp small color={st.color} tilt={st.tilt / 2} className="sm:mt-0.5 sm:w-[118px] sm:whitespace-normal sm:text-center sm:leading-tight">{st.text}</Stamp>
+                <Stamp small color={st.color} tilt={st.tilt / 2} className="sm:mt-0.5 sm:w-[72px] sm:whitespace-normal sm:text-center sm:leading-tight">{st.text}</Stamp>
                 <div className="min-w-0 flex-[1_1_320px]">
                   <h3 className="font-han text-[17px] font-bold leading-snug tracking-[-0.01em]">{head}</h3>
                   {body && <p className={`mt-1 text-sm leading-relaxed text-paper-ink-2 ${compact ? "line-clamp-2" : ""}`}>{body}</p>}

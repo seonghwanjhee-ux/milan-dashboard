@@ -5,7 +5,7 @@ import { LoginLink } from "@/components/auth/login-link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText, sb, useAuth } from "@/lib/auth";
 
-export type ThreadKind = "match_preview" | "match_live" | "match_review" | "player" | "match_stats" | "chart" | "news";
+export type ThreadKind = "match_preview" | "match_live" | "match_review" | "player" | "match_stats" | "chart" | "news" | "lineup";
 type Thread = { id: number; title: string; opens_at: string | null; closes_at: string | null; comment_count: number };
 type Comment = {
   id: number; thread_id: number; parent_id: number | null; author_nickname: string | null; is_mine: boolean;
@@ -172,7 +172,7 @@ function CommentItem({ c, now, canAct, onReply, onLike, onReport, onDelete, onEd
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(c.body);
-  if (c.status === "deleted") return <p className="text-sm text-faint">삭제된 댓글입니다</p>;
+  if (c.status === "deleted") return <p className="text-sm text-faint">삭제된 댓글이에요</p>;
   const editable = c.is_mine && now - new Date(c.created_at).getTime() < 10 * 60_000;
   return (
     <div>

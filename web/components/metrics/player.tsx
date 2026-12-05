@@ -31,7 +31,7 @@ function CoverageNote({ matches, pms }: { matches: Match[]; pms: SeasonPlayerMat
 /** 출전 시 팀 성적 + 온/오프 득실 (통계 페이지) */
 export function PlayerImpactTable({ squad, matches, pms, events }: { squad: SquadPlayer[]; matches: Match[]; pms: SeasonPlayerMatch[]; events: SeasonEvent[] }) {
   return (
-    <Card title="출전 시 팀 성적" scope={<ScopeChip />} action={<CommentBadge kind="chart" targetKey="stats:player_impact" />}>
+    <Card title="뛴 경기 팀 성적" scope={<ScopeChip />} action={<CommentBadge kind="chart" targetKey="stats:player_impact" />}>
       <ByScope render={(s) => {
         const fin = finishedIn(matches, s);
         const rows = squad.map((p) => ({ p, i: playerImpact(p.id, fin, pms, events) })).filter((x) => x.i.games > 0)
@@ -181,7 +181,7 @@ export function PlayerMetricsCard({ player, matches, pms, events }: {
               ) : <p className="mt-1 text-sm text-muted">출장 없음</p>}
             </div>
             <div>
-              <p className="text-xs text-muted">출전 시 팀 성적</p>
+              <p className="text-xs text-muted">뛴 경기 팀 성적</p>
               {i.games ? (
                 <>
                   <p className="mt-1 font-display text-2xl">{winPct(i.record)}% <span className="font-sans text-sm text-muted">승률</span></p>

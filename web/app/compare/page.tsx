@@ -32,12 +32,12 @@ export default async function ComparePage() {
 
   return (
     <Container className="flex flex-col gap-6 pb-[72px] pt-10">
-      <SectionLabel title="CONFRONTO" ko="선수 비교" tone="red" scope={<ScopeToggle />} sub="두 선수를 골라 지표를 나란히 · 처음엔 같은 포지션끼리" />
+      <SectionLabel title="CONFRONTO" ko="선수 비교" tone="red" scope={<ScopeToggle />} sub="두 선수 기록을 나란히" />
       <Suspense fallback={<p className="py-16 text-center text-muted">불러오는 중…</p>}>
         <CompareView players={players} />
       </Suspense>
       <p className="text-xs text-muted">
-        출전 시 승률·승점·득실차: 11/27까지 경기 기준 (Transfermarkt 차단) · 득실차는 270분 이상 · 연봉: 언론 추정치(세후)
+        뛴 경기 승률·승점·득실차는 Transfermarkt 경기 기록 기준 · 득실차는 270분 이상 · 연봉은 언론 추정치(세후)
       </p>
     </Container>
   );

@@ -94,7 +94,7 @@ export default async function StatsPage() {
       </section>
 
       <section className="flex flex-col gap-[18px]">
-        <SectionLabel title="LA SQUADRA" ko="밀란 안 순위" tone="red" scope={<ScopeToggle />}
+        <SectionLabel title="LA SQUADRA" ko="팀 내 순위" tone="red" scope={<ScopeToggle />}
           sub={`세리에A ${byScope.SA.played}경기 · 전 대회 ${byScope.ALL.played}경기 기준`}
           action={<Link href="/players" className="font-label text-[15px] font-semibold text-muted hover:text-ink">전체 기록 →</Link>} />
         {(["SA", "ALL"] as const).map((scope) => {
@@ -111,7 +111,7 @@ export default async function StatsPage() {
       </section>
 
       <section className="flex flex-col gap-[18px]">
-        <SectionLabel title="GIOCATORI" ko="선수 지표" scope={<ScopeToggle />} sub="출전 시 팀 성적 · 나이와 출전시간 · 연봉 대비" />
+        <SectionLabel title="GIOCATORI" ko="선수 지표" scope={<ScopeToggle />} sub="뛴 경기 팀 성적 · 나이와 출전시간 · 연봉 대비" />
         <PlayerImpactTable squad={squad} matches={matches} pms={pms} events={events} />
         <Card title="언론 평점 순위" scope={<ScopeToggle />} action={<span className="text-xs text-muted">시즌 평균 · 3경기 이상</span>}>
           {(["SA", "ALL"] as const).map((sc) => (
@@ -120,7 +120,7 @@ export default async function StatsPage() {
                 matchIds={new Set(matches.filter((m) => sc === "ALL" || m.competition_code === "SA").map((m) => m.id))} />
             </div>
           ))}
-          <p className="mt-2 text-xs text-muted">가제타·코리에레 델로 스포르트·투토스포르트 등 기사 속 평점의 경기별 평균</p>
+          <p className="mt-2 text-xs text-muted">가제타·코리에레 델로 스포르트·투토스포르트 등 현지 신문 평점 평균</p>
         </Card>
         <div className="grid gap-4 lg:grid-cols-2">
           <AgeMinutesScatter squad={squad} />

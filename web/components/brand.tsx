@@ -24,8 +24,8 @@ export function SiteLogo({ size = 32 }: { size?: number }) {
   return <CrestSlot w={size} h={Math.round(size * 1.2)} label="" />;
 }
 
-/** 선수 얼굴: Commons 사진이 있으면 사진, 없으면 이니셜 */
-export function PlayerAvatar({ name, size = 36, photo }: { name: string; size?: number; photo?: Photo | null }) {
+/** 선수 얼굴: 사진이 있으면 사진, 없으면 등번호(없으면 이니셜) */
+export function PlayerAvatar({ name, size = 36, photo, shirt }: { name: string; size?: number; photo?: Photo | null; shirt?: number | null }) {
   if (photo) {
     return (
       <span className="relative inline-block shrink-0 overflow-hidden rounded-full bg-red" style={{ width: size, height: size }}>
@@ -36,14 +36,16 @@ export function PlayerAvatar({ name, size = 36, photo }: { name: string; size?: 
   return (
     <span aria-hidden
       className="inline-flex shrink-0 items-center justify-center rounded-full bg-red font-display text-white"
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {initials(name)}
+      style={{ width: size, height: size, fontSize: Math.round(size * (shirt != null ? 0.48 : 0.4)) }}>
+      {shirt ?? initials(name)}
     </span>
   );
 }
 
 /** 사진 출처 표기 (CC BY·BY-SA는 작가·라이선스 표기가 조건) */
 export function PhotoCredit({ photo, className = "" }: { photo: Photo; className?: string }) {
+  // 직접 올린 사진: 원본 주소·라이선스가 없다. 출처를 적어 둔 경우만 표기
+  if (!photo.original_url) return photo.author ? <p className={`truncate leading-snug ${className}`}>사진: {photo.author}</p> : null;
   return (
     <p className={`truncate leading-snug ${className}`} title={`사진: ${photo.author ?? "작가 미상"} / ${photo.license}`}>
       사진: <a href={photo.original_url} target="_blank" rel="noreferrer" className="hover:underline">{photo.author ?? "작가 미상"}</a>

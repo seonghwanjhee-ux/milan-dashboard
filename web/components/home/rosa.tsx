@@ -27,7 +27,7 @@ function status(p: SquadPlayer): { text: string; color: string } {
     return { text: `${why} · ${until}`, color: t.stamp === "red" ? "text-stamp-red" : t.stamp === "amber" ? "text-stamp-amber" : "text-paper-ink" };
   }
   const w = yellowWarnings(p.statsByComp)[0];
-  if (w) return { text: `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장 · 다음 경고 시 결장`, color: "text-stamp-amber" };
+  if (w) return { text: `${COMPETITION[w.code] ?? w.code} 경고 ${w.yellows}장 · 한 장 더 받으면 결장`, color: "text-stamp-amber" };
   return { text: "출전 가능", color: "text-stamp-green" };
 }
 
@@ -78,10 +78,10 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
         <div aria-hidden className="absolute inset-0" style={{ background: "radial-gradient(circle at 50% 38%, rgba(255,255,255,0.22), rgba(255,255,255,0) 58%)" }} />
         <span className="tabular absolute left-2 top-2 rounded-[3px] bg-cream px-[7px] py-0.5 text-xs font-bold sm:left-2.5 sm:top-2.5 sm:text-[13px]">N. {String(index + 1).padStart(2, "0")}</span>
         <MilanCrest size={26} backing className="absolute right-2 top-2 sm:right-2.5 sm:top-2.5" />
-        <div aria-hidden={!p.photo} className={`absolute bottom-0 left-1/2 flex h-[140px] w-[110px] -translate-x-1/2 items-center justify-center overflow-hidden rounded-t-[55px] font-display text-4xl text-white/90 sm:h-[190px] sm:w-[150px] sm:rounded-t-[75px] sm:text-5xl ${p.photo ? "border-2 border-b-0 border-cream" : "border-[1.5px] border-b-0 border-dashed border-white/85"}`}>
+        <div aria-hidden={!p.photo} className={`absolute bottom-0 left-1/2 flex h-[140px] w-[110px] -translate-x-1/2 items-center justify-center overflow-hidden rounded-t-[55px] font-display text-4xl text-white/90 sm:h-[190px] sm:w-[150px] sm:rounded-t-[75px] sm:text-5xl ${p.photo ? "border-2 border-b-0 border-cream" : "border-2 border-b-0 border-cream/80 bg-black/25"}`}>
           {p.photo
             ? <Image src={p.photo.url} alt={`${p.name_ko ?? p.name} 사진`} fill sizes="(max-width: 640px) 110px, 150px" className="object-cover object-top" />
-            : initials(p.name)}
+            : <span className="text-6xl leading-none sm:text-7xl">{p.shirt_number ?? initials(p.name)}</span>}
         </div>
         {p.absence && (
           (() => {
@@ -101,7 +101,7 @@ export function StickerCard({ p, index, season }: { p: SquadPlayer; index: numbe
       </div>
       <div className="flex justify-between gap-1 px-1 pb-2 pt-2 font-label text-[13px] font-semibold text-[#444] sm:pt-2.5 sm:text-[15px]">
         <span>{p.position ? POSITION_ABBR[p.position] ?? p.position : "—"}{p.age != null ? ` · ${p.age}세` : ""}</span>
-        <span className="hidden sm:inline">Stagione {season}-{String(season + 1).slice(2)} · 이번 시즌</span>
+        <span className="hidden sm:inline">{season}-{String(season + 1).slice(2)} 시즌</span>
       </div>
       <div className="grid grid-cols-3 border-y-[1.5px] border-paper-ink text-center font-label">
         {keys.map(([label, k], i) => (

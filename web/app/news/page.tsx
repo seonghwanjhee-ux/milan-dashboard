@@ -13,7 +13,7 @@ export default async function NewsPage() {
       <div className="flex flex-col gap-2.5">
         <SectionLabel title="NOTIZIE" ko="뉴스" sub="이탈리아 현지 뉴스, 한국어 3줄 요약" />
         <p className="text-sm text-muted">
-          <b className="text-good">UFFICIALE</b> 공식 · <b className="text-ink">ATTENDIBILE</b> 유력 기자 · <b className="text-red-ink">VOCI DI MERCATO · INDISCREZIONE</b> 루머 · 같은 소식은 하나로 묶음
+          <b className="text-good">공식</b> 구단 발표 · <b className="text-ink">유력</b> 믿을 만한 기자 · <b className="text-red-ink">루머</b> 확인 안 된 소식 · 같은 소식은 하나로 묶음
         </p>
       </div>
       <NewsFeed items={news} />

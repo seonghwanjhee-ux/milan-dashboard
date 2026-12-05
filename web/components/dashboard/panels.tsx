@@ -16,7 +16,7 @@ export function AbsenceList({ out, back, opponent }: { out: AbsenceRow[]; back: 
   return (
     <Card title="부상·결장" action={<span className="text-xs text-muted">{label}</span>} className="h-full">
       {out.length === 0 && back.length === 0 ? (
-        <Empty title="현재 결장자가 없습니다" />
+        <Empty title="지금 결장자가 없어요" />
       ) : (
         <div className="flex flex-col gap-4">
           {out.length > 0 ? <AbsenceRows rows={out} /> : <p className="text-sm text-muted">다음 경기 결장자 없음</p>}

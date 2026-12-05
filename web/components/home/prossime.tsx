@@ -101,10 +101,10 @@ function OddsBar({ o }: { o: Odds }) {
   return (
     <div>
       <div className="flex justify-between text-[13px]">
-        <span className="text-muted">배당 기반 예상</span>
+        <span className="text-muted">배당으로 본 확률</span>
         <span className="tabular"><b className="text-red-ink">승 {pct(o.win)}%</b> · 무 {pct(o.draw)}% · <span className="text-muted">패 {pct(o.loss)}%</span></span>
       </div>
-      <div className="mt-1 flex h-2 gap-[2px]" role="img" aria-label={`배당 기반 예상 승 ${pct(o.win)}% 무 ${pct(o.draw)}% 패 ${pct(o.loss)}%`}>
+      <div className="mt-1 flex h-2 gap-[2px]" role="img" aria-label={`배당으로 본 확률 승 ${pct(o.win)}% 무 ${pct(o.draw)}% 패 ${pct(o.loss)}%`}>
         <div className="rounded-l-sm bg-red" style={{ width: `${o.win * 100}%` }} />
         <div className="bg-[#5a5a5a]" style={{ width: `${o.draw * 100}%` }} />
         <div className="rounded-r-sm bg-[#e8e8e8]" style={{ width: `${o.loss * 100}%` }} />

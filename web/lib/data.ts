@@ -84,7 +84,8 @@ export function publicImageUrl(bucket: string, path: string): string {
 // 선수당 사진은 하나(player_id가 기본키)라 객체로 오지만, 배열로 와도 첫 장을 쓴다
 function toPhoto(value: PhotoRow | NonNullable<PhotoRow>[]): Photo | null {
   const row = Array.isArray(value) ? value[0] : value;
-  if (!row) return null;
+  // storage_path 가 비어 있으면 "사진 뺌" (등번호 카드로 보여준다)
+  if (!row || !row.storage_path) return null;
   const { storage_path, ...rest } = row;
   return { url: publicImageUrl("player-photos", storage_path), ...rest };
 }
@@ -416,7 +417,7 @@ export async function getCredits(): Promise<Credit[]> {
   "use cache";
   cacheLife("hours");
   const [photos, backgrounds] = await Promise.all([
-    supabase.from("player_images").select("player_id,file_title,original_url,author,license,license_url,players(name,name_ko)").order("player_id"),
+    supabase.from("player_images").select("player_id,file_title,original_url,author,license,license_url,players(name,name_ko)").neq("storage_path", "").order("player_id"),
     supabase.from("backgrounds").select("slug,file_title,original_url,author,license,license_url").order("slug"),
   ]);
   const p = must(photos, "사진 출처") as unknown as { player_id: number; file_title: string; original_url: string; author: string | null;

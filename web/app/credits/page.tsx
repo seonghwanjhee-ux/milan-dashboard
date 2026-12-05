@@ -32,9 +32,11 @@ export default async function CreditsPage() {
                   <tr key={`${c.kind}-${c.subject}`} className="border-b border-line last:border-0">
                     <td className="px-3 py-2 text-muted">{c.kind}</td>
                     <td className="px-3 py-2 font-medium">{c.href ? <Link href={c.href} className="hover:text-red-ink">{c.subject}</Link> : c.subject}</td>
-                    <td className="px-3 py-2">{c.author ?? "작가 미상"}</td>
-                    <td className="px-3 py-2">{c.license_url ? <a href={c.license_url} target="_blank" rel="noreferrer" className="hover:underline">{c.license}</a> : c.license}</td>
-                    <td className="max-w-[260px] truncate px-3 py-2"><a href={c.original_url} target="_blank" rel="noreferrer" className="text-red-ink hover:underline" title={c.file_title}>{c.file_title}</a></td>
+                    <td className="px-3 py-2">{c.author ?? (c.original_url ? "작가 미상" : "—")}</td>
+                    <td className="px-3 py-2">{c.license_url ? <a href={c.license_url} target="_blank" rel="noreferrer" className="hover:underline">{c.license}</a> : c.license || "—"}</td>
+                    <td className="max-w-[260px] truncate px-3 py-2">{c.original_url
+                      ? <a href={c.original_url} target="_blank" rel="noreferrer" className="text-red-ink hover:underline" title={c.file_title}>{c.file_title}</a>
+                      : <span className="text-muted">직접 추가</span>}</td>
                   </tr>
                 ))}
               </tbody>

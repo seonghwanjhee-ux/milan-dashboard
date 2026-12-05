@@ -22,7 +22,7 @@ export async function Header() {
         </Link>
         <NavLinks items={NAV} />
         <p className="hidden text-xs text-muted sm:block" title={updated.map((u) => `${SOURCE[u.source] ?? u.source}: ${kstDateTime(u.finishedAt)}`).join("\n")}>
-          {latest ? <>갱신 <span className="tabular">{kstDateTime(latest.finishedAt)}</span> KST</> : "수집 전"}
+          {latest ? <>갱신 <span className="tabular">{kstDateTime(latest.finishedAt)}</span> KST</> : "아직 없음"}
         </p>
         <div className="ml-auto"><AuthButton /></div>
       </div>
@@ -39,8 +39,8 @@ export function Footer() {
         <p>비영리 팬 프로젝트 · AC Milan과 무관한 비공식 사이트</p>
         <p className="mt-1">
           데이터 출처: football-data.org (경기·순위·득점 순위), 위키백과 (밀란 시즌 기록·경기별 득점·카드 시간·유로파리그 순위), 각 뉴스 매체 (부상·라인업, 원문 링크),
-          Transfermarkt (시장가치·계약·출전시간·경기별 기록 — 자동 수집이 막혀 마지막 수집분),
-          Understat (xG, 복구 대기 중), Wikimedia Commons (선수 사진). 연봉은 공개 보도 기반 추정치 · 모든 시각은 KST
+          Transfermarkt (시장가치·계약·출전시간·경기별 기록, 경기 뒤 직접 갱신),
+          Understat (xG, 지금 멈춤), AC Milan 공식 사이트 (선수 사진). 연봉은 언론 보도로 추정 · 모든 시각은 KST
         </p>
         <p className="mt-1 flex flex-wrap justify-center gap-x-3">
           <Link href="/credits" className="underline-offset-2 hover:text-ink hover:underline">사진 출처·라이선스</Link>

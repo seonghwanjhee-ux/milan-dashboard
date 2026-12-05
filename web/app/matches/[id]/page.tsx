@@ -106,12 +106,12 @@ async function MatchView({ detail, lineup, teams, media }: {
         <Card title="팀 기록" action={detail.statsSource ? <SourceLink url={detail.statsSource} /> : null}>
           {stats ? <StatBars stats={stats} opponent={m.opponent_name} /> : (
             <Empty title="이 경기 팀 기록은 아직 없어요">
-              {finished ? "Transfermarkt 차단으로 없음 · 득점·카드는 아래 타임라인" : "경기 후 표시"}
+              {finished ? "득점·카드는 아래 타임라인에서" : "경기 후 표시"}
             </Empty>
           )}
         </Card>
         <Card title={lineup.length ? `${lineup[0].kind === "predicted" ? "예상" : "선발"} 라인업${lineup.length === 1 ? ` · ${shortFormation(lineup[0].formation)}` : ""}` : "라인업"}>
-          {lineup.length ? <LineupPicker lineups={lineup} /> : <Empty title="라인업이 아직 없어요" />}
+          {lineup.length ? <LineupPicker lineups={lineup} matchId={m.id} title={`vs ${m.opponent_name} 예상 라인업`} /> : <Empty title="라인업이 아직 없어요" />}
         </Card>
       </div>
 
@@ -120,7 +120,7 @@ async function MatchView({ detail, lineup, teams, media }: {
           <Card title="득점 타임라인" action={events[0]?.source_url ? <a href={events[0].source_url} target="_blank" rel="noreferrer" className="text-xs text-muted hover:text-ink hover:underline">위키백과</a> : null}>
             <Timeline events={events} players={players} opponent={m.opponent_name} />
           </Card>
-          <Card title="교체 효과" action={<span className="text-xs text-muted">투입 뒤 뛴 동안 팀 득실</span>}>
+          <Card title="교체 효과" action={<span className="text-xs text-muted">들어온 뒤 팀 득실</span>}>
             <SubImpact events={events} players={players} />
           </Card>
         </div>
@@ -139,12 +139,12 @@ async function MatchView({ detail, lineup, teams, media }: {
       {finished && (media.ratings.length > 0 || media.stats.length > 0) && (
         <div className="grid items-start gap-6 lg:grid-cols-[1.3fr_1fr]">
           {media.ratings.length > 0 && (
-            <Card title="언론 평점" action={<span className="text-xs text-muted">기사에서 자동 추출 · 매체명 누르면 원문</span>}>
+            <Card title="언론 평점" action={<span className="text-xs text-muted">현지 신문 평점 · 매체 이름을 누르면 원문</span>}>
               <MediaRatingsTable ratings={media.ratings} names={media.names} />
             </Card>
           )}
           {media.stats.length > 0 && (
-            <Card title="기사 속 기록" action={<span className="text-xs text-muted">결과표에 없는 수치 · ↗ 원문</span>}>
+            <Card title="기사 속 기록" action={<span className="text-xs text-muted">↗ 누르면 원문 기사</span>}>
               <ArticleStatsList stats={media.stats} names={media.names} />
             </Card>
           )}
@@ -227,7 +227,7 @@ function StatBars({ stats, opponent }: { stats: TeamStats; opponent: string }) {
           </div>
         );
       })}
-      <p className="text-xs text-muted">유효 슈팅 = 골 + 상대 선방 · 패스 성공률 데이터 없음</p>
+      <p className="text-xs text-muted">유효 슈팅 = 골 + 상대 선방</p>
     </div>
   );
 }
@@ -288,7 +288,7 @@ function PlayerTable({ rows, events }: { rows: MatchPlayerRow[]; events: MatchEv
           })}
         </tbody>
       </table>
-      <p className="px-3 pt-3 text-xs text-muted sm:px-0">작은 숫자: 골·카드 시간 (위키백과) · 선수별 슈팅 데이터 없음</p>
+      <p className="px-3 pt-3 text-xs text-muted sm:px-0">작은 숫자는 골·카드 시간 (위키백과)</p>
     </div>
   );
 }

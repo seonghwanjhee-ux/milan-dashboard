@@ -40,7 +40,7 @@ export function MatchLog({ rows, season }: { rows: PlayerMatchRow[]; season: num
   const [hover, setHover] = useState<number | null>(null);
   const shown = comp === TOTAL ? all : all.filter((r) => r.match.competition_code === comp);
 
-  if (all.length === 0) return <Empty title="이번 시즌 경기 기록이 아직 없습니다" />;
+  if (all.length === 0) return <Empty title="이번 시즌 경기 기록이 아직 없어요" />;
 
   const max = Math.max(90, ...shown.map((r) => r.minutes ?? 0));
   const H = 120;

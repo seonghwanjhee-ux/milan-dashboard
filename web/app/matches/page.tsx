@@ -40,7 +40,7 @@ export default async function MatchesPage() {
 
       <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
         <Card title="일정·결과">
-          {matches.length === 0 ? <Empty title="경기 데이터가 없습니다" /> : (
+          {matches.length === 0 ? <Empty title="경기 데이터가 없어요" /> : (
             <div className="flex flex-col gap-7">
               {sections.map((sec) => (
                 <section key={sec.title} className="flex flex-col gap-3">
@@ -62,7 +62,7 @@ export default async function MatchesPage() {
         <div className="flex min-w-0 flex-col gap-5">
           <div id="standings" className="scroll-mt-24">
           <Card title="세리에A 순위" action={standings.snapshotDate ? <span className="text-xs text-muted">{plainDate(standings.snapshotDate, false)} 기준 · football-data.org</span> : null}>
-            {standings.table.length === 0 ? <Empty title="순위 데이터가 없습니다" /> : (
+            {standings.table.length === 0 ? <Empty title="순위 데이터가 없어요" /> : (
               <StandingsTable
                 rows={standings.table.map((r) => ({ ...r, crest: teams[r.team_fd_id] ?? null, isMilan: r.team_fd_id === MILAN_FD_ID }))}
                 zones={SA_ZONES}

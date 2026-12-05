@@ -25,7 +25,7 @@ function WithVote({ players, next, initial }: { players: BuilderPlayer[]; next: 
       <FormationBuilder players={players} title={`MY XI vs ${next.label}`} initial={initial}
         onSubmit={{
           label: mine ? "팬 투표 다시 내기" : "이 선발로 팬 투표",
-          run: async (form, picks) => ((await vote({ formation: form, players: picks })) ? `${next.label}전 팬 예상 라인업에 반영했어요` : "저장하지 못했어요"),
+          run: async (form, picks) => ((await vote({ formation: form, players: picks })) ? `${next.label}전 팬 라인업에 넣었어요` : "저장하지 못했어요"),
         }} />
       {error && <p role="alert" className="text-sm text-red-ink">{error}</p>}
 

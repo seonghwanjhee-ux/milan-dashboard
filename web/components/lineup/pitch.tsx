@@ -65,7 +65,7 @@ export function LineupSource({ lineup }: { lineup: Lineup }) {
       {lineup.source_url
         ? <a href={lineup.source_url} target="_blank" rel="noreferrer" className="font-medium text-ink hover:underline">{lineup.source_name}</a>
         : lineup.source_name}
-      {lineup.kind === "predicted" && " · 기사 자동 정리, 실제와 다를 수 있음"}
+      {lineup.kind === "predicted" && " · 실제 선발과 다를 수 있어요"}
     </p>
   );
 }

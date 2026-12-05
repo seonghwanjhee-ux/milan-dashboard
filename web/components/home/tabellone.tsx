@@ -66,7 +66,7 @@ export function XgPanel({ overview }: { overview: MatchOverview }) {
     <div className="rounded-lg border border-line bg-surface px-6 py-[22px]">
       <div className="mb-4 flex flex-wrap justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold">경기 내용 참고 · xG 득 vs 실</h2>
+          <h2 className="text-lg font-bold">xG 득·실</h2>
           <p className="mt-1 text-[13px] text-muted">기대 득점(찬스의 질) · Understat</p>
         </div>
         <div className="flex gap-4 text-[13px] text-muted">
@@ -76,8 +76,8 @@ export function XgPanel({ overview }: { overview: MatchOverview }) {
       </div>
       {series.length === 0 ? (
         <div className="flex h-[170px] flex-col items-center justify-center gap-1 border-b border-line-2 text-center">
-          <p className="font-label text-xl font-semibold text-red-ink">IN MANUTENZIONE · 점검 중</p>
-          <p className="text-[13px] text-muted">Understat 점검 중 (11월~) · 복구되면 자동 표시</p>
+          <p className="font-label text-xl font-semibold text-red-ink">잠시 중단</p>
+          <p className="text-[13px] text-muted">xG 제공처(Understat) 사정으로 멈춤 · 다시 열리면 바로 나와요</p>
         </div>
       ) : (
         <>
