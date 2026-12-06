@@ -56,12 +56,14 @@ const INJURY_KEYWORDS: [RegExp, string][] = [
   [/back|lumbar/, "허리 부상"], [/shoulder/, "어깨 부상"], [/head|concussion|face|nose|cheek/, "머리·얼굴 부상"],
   [/hand|finger|wrist|metacarp/, "손 부상"], [/rib|abdom/, "몸통 부상"],
   [/muscle|muscular|fiber|fibre|contracture|strain/, "근육 부상"], [/bruise|knock/, "타박상"],
+  [/physical|problem|discomfort/, "몸 상태 문제"],
 ];
 
 export function injuryKo(reason: string): string {
   const r = reason.trim().toLowerCase();
   if (INJURY[r]) return INJURY[r];
-  return INJURY_KEYWORDS.find(([re]) => re.test(r))?.[1] ?? reason;
+  // 사전에도 없는 영어 사유는 화면에 영어로 두지 않고 "부상"으로
+  return INJURY_KEYWORDS.find(([re]) => re.test(r))?.[1] ?? (/^[a-z0-9 .,'()-]+$/.test(r) ? "부상" : reason);
 }
 
 export const CREDIBILITY: Record<string, { label: string; tone: "good" | "info" | "warn" }> = {
