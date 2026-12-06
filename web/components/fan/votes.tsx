@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { entryCode, react, reactionCounts, useFanVote } from "@/lib/fan";
 import { usePref } from "@/lib/prefs";
+import { sb, useAuth } from "@/lib/auth";
+import { LoginLink } from "@/components/auth/login-link";
 
 export const EMOJIS = ["🔥", "👍", "😮", "😢", "😡"] as const;
 const NO_MINE: Record<string, string> = {};
@@ -52,28 +54,44 @@ export function ReactionBar({ id, counts, mine, onToggle }: {
 
 type ScoreResults = { total: number; win: number; draw: number; loss: number; top: { milan: number; opp: number; votes: number }[] };
 
-/** 다음 경기 승부 예측 (킥오프 전까지, 바꾸기 가능) */
+/** 다음 경기 승부 예측 (로그인해야 가능, 계정당 하나, 킥오프 전까지 바꾸기 가능) */
 export function ScorePrediction({ matchId, opponent }: { matchId: number; opponent: string }) {
-  const { results, mine, vote, error } = useFanVote<ScoreResults, { milan: number; opp: number }>("score", matchId);
-  const [m, setM] = useState(mine?.milan ?? 2);
-  const [o, setO] = useState(mine?.opp ?? 1);
+  const { results, vote, error } = useFanVote<ScoreResults, { milan: number; opp: number }>("score", matchId);
+  const { profile, loading } = useAuth();
+  // 내 예측은 기기가 아니라 계정에 붙는다 → 서버에서 읽는다
+  const [saved, setSaved] = useState<{ owner: string; pick: { milan: number; opp: number } } | null>(null);
+  const mine = profile && saved?.owner === profile.id ? saved.pick : null;
+  const [m, setM] = useState(2);
+  const [o, setO] = useState(1);
+  useEffect(() => {
+    if (!profile) return;
+    let alive = true;
+    sb().rpc("my_predictions").then(({ data }) => {
+      const r = (data as { match_id: number; milan: number; opp: number }[] | null)?.find((x) => x.match_id === matchId);
+      if (!alive || !r) return;
+      setSaved({ owner: profile.id, pick: { milan: r.milan, opp: r.opp } }); setM(r.milan); setO(r.opp);
+    });
+    return () => { alive = false; };
+  }, [profile, matchId]);
+  const submit = async () => { if (profile && await vote({ milan: m, opp: o })) setSaved({ owner: profile.id, pick: { milan: m, opp: o } }); };
   const t = results?.total ?? 0;
   const pct = (n: number) => (t ? Math.round((n / t) * 100) : 0);
   const num = (v: number, set: (n: number) => void, label: string) => (
     <input type="number" min={0} max={15} value={v} aria-label={label} onChange={(e) => set(Math.max(0, Math.min(15, Number(e.target.value) || 0)))}
       className="tabular w-14 rounded border border-line-2 bg-surface-2 px-2 py-1 text-center font-display text-2xl" />
   );
+  const btn = "ml-1 rounded bg-red px-3 py-1.5 text-sm font-semibold text-white hover:bg-red/90 max-sm:min-h-11";
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[13px] text-muted">팬 승부 예측 {mine && <span className="text-good">· 내 예측 {mine.milan}:{mine.opp}</span>}</p>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm">밀란</span>{num(m, setM, "밀란 득점")}<span className="font-display text-xl">:</span>{num(o, setO, `${opponent} 득점`)}<span className="text-sm">{opponent}</span>
-        <button type="button" onClick={() => vote({ milan: m, opp: o })} className="ml-1 rounded bg-red px-3 py-1.5 text-sm font-semibold text-white hover:bg-red/90 max-sm:min-h-11">
-          {mine ? "바꾸기" : "예측하기"}
-        </button>
+        {loading ? null : profile
+          ? <button type="button" onClick={submit} className={btn}>{mine ? "바꾸기" : "예측하기"}</button>
+          : <LoginLink className={btn}>로그인하고 예측하기</LoginLink>}
       </div>
       {error && <p role="alert" className="text-xs text-red-ink">{error}</p>}
-      {mine && <EntryCode />}
+      {mine && profile && <EntryCode userId={profile.id} />}
       {t > 0 && (
         <div>
           <div className="flex h-2 gap-[2px]" role="img" aria-label={`승 ${pct(results!.win)}% 무 ${pct(results!.draw)}% 패 ${pct(results!.loss)}%`}>
@@ -91,11 +109,11 @@ export function ScorePrediction({ matchId, opponent }: { matchId: number; oppone
   );
 }
 
-/** 이 기기 예측의 코드 (커뮤니티 이벤트에서 내 예측임을 밝힐 때) */
-function EntryCode() {
+/** 내 예측 코드 (커뮤니티 이벤트에서 내 예측임을 밝힐 때) */
+function EntryCode({ userId }: { userId: string }) {
   const [code, setCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  useEffect(() => { entryCode().then(setCode).catch(() => setCode(null)); }, []);
+  useEffect(() => { entryCode(userId).then(setCode).catch(() => setCode(null)); }, [userId]);
   if (!code) return null;
   const copy = () => navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
   return (
