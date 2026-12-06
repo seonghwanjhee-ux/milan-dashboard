@@ -54,3 +54,12 @@ export async function react(articleId: number, emoji: string): Promise<Record<st
   const { data, error } = await sb().rpc("cast_vote", { p_kind: "reaction", p_target: articleId, p_device: deviceId(), p_choice: { emoji } });
   return error ? null : (data as Record<string, number>);
 }
+
+/** 승부 예측 참가 코드: DB 투표자 값(sha256("milanhub:" + 기기 ID))의 앞 6자리.
+ *  펨코 이벤트처럼 사이트 밖에서 "이 예측이 내 것"임을 밝힐 때 쓴다. 코드로는 투표할 수 없다.
+ *  확인: select choice, created_at from fan_votes where kind = 'score' and target_id = <경기> and voter like lower('<코드>') || '%' */
+export async function entryCode(): Promise<string> {
+  const bytes = new TextEncoder().encode(`milanhub:${deviceId()}`);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return [...hash.slice(0, 3)].map((b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}

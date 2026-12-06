@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { react, reactionCounts, useFanVote } from "@/lib/fan";
+import { entryCode, react, reactionCounts, useFanVote } from "@/lib/fan";
 import { usePref } from "@/lib/prefs";
 
 export const EMOJIS = ["🔥", "👍", "😮", "😢", "😡"] as const;
@@ -73,6 +73,7 @@ export function ScorePrediction({ matchId, opponent }: { matchId: number; oppone
         </button>
       </div>
       {error && <p role="alert" className="text-xs text-red-ink">{error}</p>}
+      {mine && <EntryCode />}
       {t > 0 && (
         <div>
           <div className="flex h-2 gap-[2px]" role="img" aria-label={`승 ${pct(results!.win)}% 무 ${pct(results!.draw)}% 패 ${pct(results!.loss)}%`}>
@@ -87,6 +88,21 @@ export function ScorePrediction({ matchId, opponent }: { matchId: number; oppone
         </div>
       )}
     </div>
+  );
+}
+
+/** 이 기기 예측의 코드 (커뮤니티 이벤트에서 내 예측임을 밝힐 때) */
+function EntryCode() {
+  const [code, setCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { entryCode().then(setCode).catch(() => setCode(null)); }, []);
+  if (!code) return null;
+  const copy = () => navigator.clipboard?.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+  return (
+    <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      내 예측 코드 <span className="tabular rounded bg-surface-2 px-1.5 py-0.5 font-mono text-sm font-semibold tracking-wider text-ink">{code}</span>
+      <button type="button" onClick={copy} className="rounded border border-line-2 px-2 py-0.5 hover:text-ink max-sm:min-h-9">{copied ? "복사됨" : "복사"}</button>
+    </p>
   );
 }
 
